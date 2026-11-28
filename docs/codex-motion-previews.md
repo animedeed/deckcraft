@@ -11,6 +11,8 @@ Use two stages for decisions. The brief page shows candidate motifs and techniqu
 
 A compact conversation preview can use the same GIF assets with a selector and local choice state. Embed small review assets or preserve the original comparison manifest. Keep a separately accessible decision JSON if the chat client cannot pass the selected state back.
 
+In a real review, the assistant received the selection from an embedded preview through `window.openai.setWidgetState` with a model-visible choice. The separately downloaded comparison JSON confirmed the same decision. Identify the comparison and the specific effect in the saved state so approval of one animation cannot be read as approval of another. A standalone HTML download provides the export path when the conversation bridge is unavailable.
+
 ## Reproduced limitations
 
 | Issue | Evidence | Suggested acceptance test |
