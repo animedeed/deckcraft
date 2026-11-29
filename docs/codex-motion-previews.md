@@ -26,3 +26,5 @@ In a real review, the assistant received the selection from an embedded preview 
 Keep XML schema checks, static render, native-effect import, and motion simulation distinct. Check real playback and what happens when a repeated effect is interrupted in PowerPoint. Never treat a GIF simulation as evidence that PowerPoint replayed the animation.
 
 Environment used for this experiment: Python 3.12, existing PowerPoint/image/XML libraries, LibreOffice and Poppler, with Shapely 2.2.0 installed into an approved isolated temporary directory. Transitional schemas were supplied via `DECKCRAFT_XSD_DIR`. No plugin installation or lifecycle hook was involved.
+
+The OpenAI comparison page saves a model-visible `deckcraftCompareChoice` when the host exposes `setWidgetState`. The choice belongs to the comparison identified by `review_id`, which is derived from its topic, variants, and preview assets. In the hosted view, JSON export is a separate action. For offline use or a failed host write, saving downloads the same JSON automatically. Browser storage restores choices across reloads when available.

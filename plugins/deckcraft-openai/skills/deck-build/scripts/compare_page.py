@@ -1,5 +1,5 @@
 """Страница сравнения вариантов презентации A/B/C: одни и те же моменты (GIF) столбцами, узор переходов, миниатюры,
-выбор «лучший целиком» или «собрать из частей»; решение сохраняется в db артефакта (doc compare/choice).
+выбор «лучший целиком» или «собрать из частей»; решение сохраняется в просмотре Codex или выгружается в JSON.
 
     python compare_page.py OUT_DIR VAR_DIR [VAR_DIR ...] --topic "..." --brief-url file:///path/to/brief/index.html
         [--lang ru|en] [--alt-topic "тема на втором языке"]
@@ -9,11 +9,12 @@
 
 VAR_DIR — папка варианта со сборкой: report.json (variant, slides, lint/motion/xsd, gifs, pattern) и sheet.png
 (так пишет examples/demo_deck.py с --gifs; свой генератор презентации пишет то же). Выход: OUT_DIR/index.html и
-OUT_DIR/publish.json (карта файлов для Artifact(files=...), capabilities {"db": {}}).
+OUT_DIR/publish.json (карта файлов сравнения).
 """
 
 from __future__ import annotations
 
+from hashlib import sha256
 import json
 import shutil
 import sys
@@ -73,7 +74,14 @@ def build(out: Path, var_dirs: list[Path], topic: str = "", brief_url: str = "",
         common.append({"label": lab, "variant": v, "slides": r["slides"], "gifs": gifs, "sheet": sheet,
                        "pattern": r.get("pattern") or [],
                        "qa": {"lint": r["lint_errors"], "motion": r["motion_lint"], "xsd": r["xsd"]}})
-    pack = {"lang": lang}
+    scope = {
+        "topics": sorted((topic, alt_topic)),
+        "brief_url": brief_url,
+        "variants": common,
+        "assets": {name: sha256(Path(path).read_bytes()).hexdigest() for name, path in files.items()},
+    }
+    review_id = sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()[:24]
+    pack = {"lang": lang, "review_id": review_id}
     for lg in ("ru", "en"):
         pack[lg] = {"topic": topic if lg == lang or not alt_topic else alt_topic, "brief_url": brief_url, "lang": lg,
                     "variants": [{**c, **_titles(c["variant"], lg)} for c in common],

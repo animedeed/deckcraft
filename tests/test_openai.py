@@ -81,6 +81,63 @@ class OpenAIPackage(unittest.TestCase):
                 self.assertIn(f"Speaker note {i}", slide.notes_slide.notes_text_frame.text)
             self.assertIn("Speaker note 2", (out / "deck.html").read_text(encoding="utf-8"))
 
+    @unittest.skipUnless(BROWSER, "add --browser to exercise the comparison widget")
+    def test_compare_choice_widget_and_json_fallback(self):
+        from playwright.sync_api import sync_playwright
+
+        compare = load_module("deckcraft_compare", PLUGIN / "skills/deck-build/scripts/compare_page.py")
+        with tempfile.TemporaryDirectory() as directory, sync_playwright() as playwright:
+            out = Path(directory)
+            variants = []
+            for label in ("A", "B"):
+                variant = out / label
+                variant.mkdir()
+                report = {"variant": {"label": label, "palette": CATALOG[0].theme.name,
+                                      "motif": "bunch", "navigation": "menu"},
+                          "slides": 2, "lint_errors": 0, "motion_lint": 0, "xsd": "skipped"}
+                (variant / "report.json").write_text(json.dumps(report), encoding="utf-8")
+                variants.append(variant)
+            manifest = compare.build(out / "compare", variants, "Data model", lang="en")
+            launch = {"executable_path": os.environ["DECKCRAFT_CHROME"]} if os.environ.get("DECKCRAFT_CHROME") else {}
+            browser = playwright.chromium.launch(**launch)
+            page = browser.new_page(accept_downloads=True)
+            url = "https://deckcraft.test/compare"
+            page.route(url, lambda route: route.fulfill(path=manifest["page"], content_type="text/html; charset=utf-8"))
+            page.add_init_script("""
+                window.openai = {setWidgetState: async data => {
+                    if (window.rejectSave) throw new Error("Unavailable");
+                    window.savedChoice = data.modelContent.deckcraftCompareChoice;
+                }};
+            """)
+            page.goto(url)
+            page.locator("#best").get_by_role("button", name="B").click()
+            page.locator("#notes").fill("Stage the labels")
+            page.locator("#save").click()
+            self.assertIn("saved in the preview", page.locator("#status").inner_text())
+            saved = page.evaluate("window.savedChoice")
+            self.assertEqual((saved["best"], saved["notes"]), ("B", "Stage the labels"))
+            page.reload()
+            self.assertEqual(page.locator("#notes").input_value(), "Stage the labels")
+            page.evaluate("""saved => {
+                const value = {...saved, review_id:"different", notes:"Wrong review"};
+                window.dispatchEvent(new CustomEvent("openai:set_globals",
+                    {detail:{globals:{widgetState:{modelContent:{deckcraftCompareChoice:value}}}}}));
+            }""", saved)
+            self.assertEqual(page.locator("#notes").input_value(), "Stage the labels")
+            page.evaluate("""saved => {
+                const value = {...saved, notes:"From host"};
+                window.dispatchEvent(new CustomEvent("openai:set_globals",
+                    {detail:{globals:{widgetState:{modelContent:{deckcraftCompareChoice:value}}}}}));
+            }""", saved)
+            self.assertEqual(page.locator("#notes").input_value(), "From host")
+            for control in ("#download-choice", "#save"):
+                page.evaluate("window.rejectSave = true")
+                with page.expect_download() as downloaded:
+                    page.locator(control).click()
+                copy = json.loads(Path(downloaded.value.path()).read_text())
+                self.assertEqual((copy["best"], copy["review_id"]), ("B", saved["review_id"]))
+            browser.close()
+
     @unittest.skipUnless(BROWSER, "add --browser to exercise JSON downloads and UI")
     def test_visual_choice_roundtrip_and_html_controls(self):
         from playwright.sync_api import sync_playwright

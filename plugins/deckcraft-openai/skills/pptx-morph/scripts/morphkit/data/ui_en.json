@@ -72,6 +72,8 @@
  "Сохранено. Напишите в чат «готово» — я соберу {n} варианта и покажу их рядом.": "Saved. Type “done” in the chat — I will build {n} variants and show them side by side.",
  "Сохранить выбор": "Save choice",
  "Сохранить решение": "Save decision",
+ "Скачать JSON": "Download JSON",
+ "Решение сохранено в просмотре. JSON можно скачать отдельно.": "Decision saved in the preview. You can download the JSON separately.",
  "Сохраняю…": "Saving…",
  "Сравнение вариантов": "Variant comparison",
  "Узор переходов": "Transition pattern",

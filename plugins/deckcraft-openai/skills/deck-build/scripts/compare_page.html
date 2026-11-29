@@ -81,6 +81,7 @@ pre.json { margin: 0; max-height: 180px; overflow: auto; font: 11.5px/1.45 var(-
       <h2>Итог</h2>
       <div id="sum" class="mono"></div>
       <button class="btn" id="save" type="button">Сохранить решение</button>
+      <button class="btn" id="download-choice" type="button" hidden>Скачать JSON</button>
       <div class="status" id="status" role="status"></div>
       <details><summary class="mono">Решение текстом (если сохранить не получилось)</summary><pre class="json" id="json"></pre></details>
     </div>
@@ -197,41 +198,59 @@ function payload() {
 $("#notes").oninput = e => { state.notes = e.target.value; $("#json").textContent = JSON.stringify(payload(), null, 1); };
 
 const status = (t, err) => { const s = $("#status"); s.textContent = t; s.classList.toggle("err", !!err); };
-const choiceKey = "deckcraft:compare:" + (DATA.topic);
-const db = { doc: () => ({
-  set: async value => {
-    try { localStorage.setItem(choiceKey, JSON.stringify(value)); } catch (_) {}
-    const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type: "application/json"}));
-    const a = document.createElement("a"); a.href = url; a.download = "deckcraft-compare-choice.json";
-    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-  },
-  get: async () => {
-    let value = null;
-    try { value = JSON.parse(localStorage.getItem(choiceKey) || "null"); } catch (_) {}
-    return {exists: value !== null, data: () => value};
-  }
-}) };
+const choiceKey = "deckcraft:compare:" + PACK.review_id;
+const isHosted = () => typeof window.openai?.setWidgetState === "function";
+function downloadChoice(value) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type: "application/json"}));
+  const a = document.createElement("a"); a.href = url; a.download = "deckcraft-compare-choice.json";
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function savedChoice() {
+  return { ...payload(), review_id: PACK.review_id, savedAt: new Date().toISOString() };
+}
+function restore(value) {
+  if (value?.review_id !== PACK.review_id ||
+      !PARTS.every(([k]) => L.includes(value.from?.[k]))) return;
+  const from = Object.fromEntries(PARTS.map(([k]) => [k, value.from[k]]));
+  const first = from[PARTS[0][0]];
+  state = { best: Object.values(from).every(x => x === first) ? first : "mix",
+    from, notes: typeof value.notes === "string" ? value.notes : "" };
+  $("#notes").value = state.notes;
+  render();
+  status(T("Загружено сохранённое решение."));
+}
+$("#download-choice").onclick = () => downloadChoice(savedChoice());
 $("#save").onclick = async () => {
-  if (!db) { status(T("Сохранение здесь недоступно — раскройте «Решение текстом» и вставьте в чат."), true); return; }
   $("#save").disabled = true;
-  try { await db.doc("compare/choice").set({ ...payload(), savedAt: new Date().toISOString() });
-    status(T("JSON скачан. Пришлите файл в чат для сборки итоговой презентации.")); }
-  catch (e) { status(T("Не сохранилось") + (e && e.code ? ` (${e.code})` : "") + T(" — скопируйте решение текстом."), true); }
-  finally { $("#save").disabled = false; }
+  const value = savedChoice();
+  try {
+    try { localStorage.setItem(choiceKey, JSON.stringify(value)); } catch (_) {}
+    const modelContent = { deckcraftCompareChoice: value };
+    if (isHosted() && new TextEncoder().encode(JSON.stringify(modelContent)).length <= 12000) {
+      try {
+        await window.openai.setWidgetState({modelContent});
+        status(T("Решение сохранено в просмотре. JSON можно скачать отдельно."));
+        return;
+      } catch (_) {}
+    }
+    downloadChoice(value);
+    status(T("JSON скачан. Пришлите файл в чат для сборки итоговой презентации."));
+  } catch (e) {
+    status(T("Не сохранилось") + (e && e.code ? ` (${e.code})` : "") + T(" — скопируйте решение текстом."), true);
+  } finally { $("#save").disabled = false; }
 };
+function hostState(saved) {
+  $("#download-choice").hidden = !isHosted();
+  restore((saved?.modelContent ?? saved)?.deckcraftCompareChoice);
+}
 const onLang = () => { DATA = PACK[LANG] || DATA; V = DATA.variants; table(); render(); };
 i18nDom(document.body);
 langSwitch(onLang);
 document.addEventListener("DOMContentLoaded", () => i18nDom(document.body));
 render();
-(async () => {
-  try {
-
-    const snap = await db.doc("compare/choice").get();
-    const s = snap && snap.exists ? snap.data() : null;
-    if (s && s.from) { state = { best: s.best, from: { ...state.from, ...s.from }, notes: s.notes || "" }; $("#notes").value = state.notes; render(); status(T("Загружено сохранённое решение.")); }
-  } catch (e) {}
-})();
+try { restore(JSON.parse(localStorage.getItem(choiceKey) || "null")); } catch (_) {}
+hostState(window.openai?.widgetState);
+window.addEventListener("openai:set_globals", event => hostState(event.detail?.globals?.widgetState));
 </script>
 <style>
 .lb { position: fixed; inset: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(6px);
