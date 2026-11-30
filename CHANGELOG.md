@@ -1,3 +1,8 @@
+# 0.3.11 — Show setup guidance in the first brief
+
+- Show tool advice in the first brief even when the user only wants planning.
+- Add a setup starter to the plugin card.
+
 # 0.3.10 — Deckcraft setup and companion tools
 
 - Add a setup skill in both OpenAI manifests and first-use guidance for briefs and builds.

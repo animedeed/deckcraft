@@ -7,7 +7,7 @@ description: "Turn a topic or source files into a reasoned presentation brief an
 
 Use this skill for a new deck or when the user wants to rethink its visual direction. Read ../pptx-design/SKILL.md and its references/structure.md before writing the storyboard. Read ../pptx-morph/references/concepts.md when the story needs a recurring motif or visual process. The engine is ../pptx-morph/scripts.
 
-On first Deckcraft use in this chat, follow [setup](../deck-setup/SKILL.md) for a brief, format-specific recommendation, then continue the brief.
+At the start of your first brief in this chat, include one short **Tools** paragraph with relevant setup recommendations and links. This applies to brief-only requests too. Follow [setup](../deck-setup/SKILL.md) and use [companion tool links](../../TOOLS.md). If the current host has not been checked, say so and offer the best optional tool conditionally. For custom HTML animation or UI, lead with [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance#alternative-installation-methods) if appropriate, and mention Playwright only when automated browser QA is useful. For PPTX, recommend PowerPoint when native slide-show QA is needed. If the host already has the relevant tools, say it is ready. Continue immediately with the requested brief.
 
 For thematic graphics, open [Thematic charts and data motion](../pptx-design/references/thematic-charts.md). Start with the subject, extract observable objects and actions, and connect two candidate motifs to the actual metric and smallest readable mark. A catalogue search can suggest a starting point. Use a custom vector mark when the subject needs one. Save the encoding, units, motif, narrative states and motion intent in the storyboard.
 

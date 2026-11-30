@@ -1,6 +1,6 @@
 {
   "name": "deckcraft",
-  "version": "0.3.10",
+  "version": "0.3.11",
   "description": "Deckcraft for ChatGPT and Codex: PowerPoint Morph and interactive HTML, portable Python engine, visual briefs, configurable tools, remix and review.",
   "skills": "./skills/",
   "requires_local_executor": false,
@@ -15,6 +15,7 @@
       "Instructions"
     ],
     "defaultPrompt": [
+      "Check Deckcraft tools and recommend what to install.",
       "Create a presentation with Deckcraft.",
       "Review my PPTX and HTML presentation."
     ]
