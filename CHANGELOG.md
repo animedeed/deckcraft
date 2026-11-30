@@ -1,3 +1,8 @@
+# 0.3.10 — Deckcraft setup and companion tools
+
+- Add a setup skill in both OpenAI manifests and first-use guidance for briefs and builds.
+- Document companion tools and link to installation instructions. Setup recommends missing tools for the task.
+
 # 0.3.9 — Editable material realism
 
 - Add bilingual guidance for constructing lifelike slide objects with light, contact shadows and editable material layers.

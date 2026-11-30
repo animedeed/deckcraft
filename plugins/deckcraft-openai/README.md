@@ -13,4 +13,4 @@ codex plugin marketplace add animedeed/deckcraft --ref main
 codex plugin add deckcraft@deckcraft
 ```
 
-Python 3.10+ is required. In a compatible environment, run `python scripts/check_environment.py`. Missing libraries can be installed into a virtual environment with `python -m pip install -r requirements.txt`. Browser checks additionally require Playwright and a Chromium browser. No dependencies or lifecycle hooks are run automatically when the plugin loads.
+After installation use **Set up** where available, or ask Deckcraft to check its tools. The first brief or build can also offer relevant missing tools. See [Companion tools and installation links / Рекомендации по инструментам](TOOLS.md).

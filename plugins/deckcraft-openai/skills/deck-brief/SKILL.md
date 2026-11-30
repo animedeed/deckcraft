@@ -7,6 +7,8 @@ description: "Turn a topic or source files into a reasoned presentation brief an
 
 Use this skill for a new deck or when the user wants to rethink its visual direction. Read ../pptx-design/SKILL.md and its references/structure.md before writing the storyboard. Read ../pptx-morph/references/concepts.md when the story needs a recurring motif or visual process. The engine is ../pptx-morph/scripts.
 
+On first Deckcraft use in this chat, follow [setup](../deck-setup/SKILL.md) for a brief, format-specific recommendation, then continue the brief.
+
 For thematic graphics, open [Thematic charts and data motion](../pptx-design/references/thematic-charts.md). Start with the subject, extract observable objects and actions, and connect two candidate motifs to the actual metric and smallest readable mark. A catalogue search can suggest a starting point. Use a custom vector mark when the subject needs one. Save the encoding, units, motif, narrative states and motion intent in the storyboard.
 
 For lifelike objects built from editable slide shapes, read [Material realism](../pptx-design/references/material-realism.md). In the storyboard name the main view, support, light source, surface materials and moving pieces. Check one close-up before extending the treatment to the deck.

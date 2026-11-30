@@ -6,6 +6,8 @@ Use morphkit for Deckcraft, PowerPoint Morph/native animations and the correspon
 
 ## Find a Python runtime
 
+See [companion tools and installation links](TOOLS.md). The plugin's **Set up** action, where available, runs `deck-setup`. The first Deckcraft brief or build also covers the relevant setup when it has not already been checked in the current thread.
+
 Use Python 3.10+ with `python-pptx`, `lxml`, Pillow, numpy and shapely. Prefer an existing compatible environment. If `DECKCRAFT_PYTHON` is set, use that interpreter; otherwise inspect the host-provided runtime and the project's virtual environment. A `python` command on Windows can be a nonfunctional Store alias. Use an absolute interpreter path when necessary.
 
 Run `<python> scripts/check_environment.py` from this plugin root before building. It reports required packages, versions and optional tools without installing anything. Missing dependencies produce a clear nonzero exit. Install into an isolated environment only when authorized; never modify the host's bundled runtime. The engine's dependencies are listed in `requirements.txt`; Playwright and a browser are optional for web QA.
@@ -33,7 +35,7 @@ codex plugin marketplace add animedeed/deckcraft --ref main
 codex plugin add deckcraft@deckcraft
 ```
 
-Start a new chat after installation. This installs in Codex; it is separate from ChatGPT account installation and the public OpenAI Directory. No automatic lifecycle hooks run, and there is no automatic dependency installation or update check.
+Start a new chat after installation. This installs in Codex. ChatGPT account installation and the public OpenAI Directory have their own flows. Deckcraft offers relevant setup choices in chat. Dependency installation requires approval.
 
 ## Cloud, web and phone
 

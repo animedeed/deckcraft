@@ -28,6 +28,8 @@ codex plugin add deckcraft@deckcraft
 После установки начните новый чат. Движок использует Python 3.10+ в локальном или облачном окружении —
 [настройка и облачный запуск](plugins/deckcraft-openai/RUNTIME.md). Локальные MCP, автоматические hooks и обязательный
 PowerPoint не нужны. Веб-ChatGPT и телефон используют ChatGPT Work с доступным выполнением кода.
+Кнопка **Настройка**, если она доступна, или первый бриф подскажут, какие инструменты стоит подключить.
+[Рекомендации и ссылки на установку](plugins/deckcraft-openai/TOOLS.md).
 Установка GitHub-marketplace в Codex не устанавливает плагин в аккаунт ChatGPT. Администратор рабочего пространства
 может импортировать репозиторий через **Admin → Plugins → Add → Import marketplace**: Source `https://github.com/animedeed/deckcraft`,
 Path оставить пустым, Branch `main` ([импорт из GitHub](https://learn.chatgpt.com/docs/enterprise/plugin-management)).
@@ -159,6 +161,8 @@ codex plugin add deckcraft@deckcraft
 
 Start a new chat after installing. Python 3.10+ may run in a hosted or local code environment; see
 [runtime and cloud setup](plugins/deckcraft-openai/RUNTIME.md). No local MCP, automatic hooks or PowerPoint build dependency.
+Use **Set up** where available, or start a first brief for recommendations based on your task.
+[Companion tools and installation links](plugins/deckcraft-openai/TOOLS.md).
 Web and mobile use ChatGPT Work with code execution. Installing this GitHub marketplace in Codex does not install it
 into your ChatGPT account. Workspace admins can import it via **Admin → Plugins → Add → Import marketplace**,
 Source `https://github.com/animedeed/deckcraft`, empty Path, Branch `main`

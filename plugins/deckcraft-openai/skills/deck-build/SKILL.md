@@ -7,6 +7,8 @@ description: "Build and verify a PowerPoint with Morph/native animation, a stand
 
 If there is no agreed brief, use deck-brief first. Read the installed plugin's RUNTIME.md, ../pptx-morph/SKILL.md and ../pptx-design/references/structure.md. Paths in this skill are relative to the installed deck-build skill. Save source-derived work products in the task workspace, never in the plugin cache. Check the host runtime and actual available renderers before building. Do not install dependencies or modify the environment as a side effect.
 
+If [Deckcraft setup](../deck-setup/SKILL.md) has not checked the current host in this chat, follow it before building. Continue when the build dependencies are ready, and offer optional verification tools only when relevant.
+
 ## 1. Validate the inputs
 
 Read brief.json, deck_profile.json and the approved storyboard. Confirm that they refer to the same project, source version, output formats and choices. Read any survey or comparison choice as real file content or pasted JSON. Browser localStorage is not a file the model can read.

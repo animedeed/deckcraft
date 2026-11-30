@@ -40,6 +40,40 @@ def load_module(name, path):
 
 
 class OpenAIPackage(unittest.TestCase):
+    def test_environment_check_reports_browser_playwright_and_powerpoint_separately(self):
+        checker = load_module("deckcraft_check_environment", PLUGIN / "scripts/check_environment.py")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            chrome = root / "chrome.exe"
+            powerpoint = root / "POWERPNT.EXE"
+            chrome.touch()
+            powerpoint.touch()
+            with patch.dict(os.environ, {"DECKCRAFT_CHROME": str(chrome),
+                                         "PROGRAMFILES": str(root),
+                                         "PROGRAMFILES(X86)": str(root / "x86"),
+                                         "LOCALAPPDATA": str(root / "local")}, clear=True), \
+                    patch.object(checker.sys, "platform", "win32"), \
+                    patch.object(checker.importlib.util, "find_spec", return_value=object()), \
+                    patch.object(checker.shutil, "which", side_effect=lambda name: str(powerpoint) if name == "POWERPNT.EXE" else None):
+                report = checker.inspect()
+            self.assertTrue(report["optional"]["playwright"])
+            self.assertEqual(report["optional"]["browser"], str(chrome))
+            self.assertEqual(report["optional"]["browser_source"], "configured")
+            self.assertEqual(report["optional"]["powerpoint"], str(powerpoint))
+            self.assertEqual(report["optional"]["powerpoint_source"], "path")
+            cached = root / "pw-cache/chromium-1234/chrome-win/chrome.exe"
+            cached.parent.mkdir(parents=True)
+            cached.touch()
+            with patch.dict(os.environ, {"PLAYWRIGHT_BROWSERS_PATH": str(root / "pw-cache"),
+                                         "PROGRAMFILES": str(root), "PROGRAMFILES(X86)": str(root / "x86")}, clear=True), \
+                    patch.object(checker.sys, "platform", "win32"), \
+                    patch.object(checker.importlib.util, "find_spec", return_value=None), \
+                    patch.object(checker.shutil, "which", return_value=None):
+                cached_report = checker.inspect()
+            self.assertFalse(cached_report["optional"]["playwright"])
+            self.assertEqual(cached_report["optional"]["browser"], str(cached))
+            self.assertEqual(cached_report["optional"]["browser_source"], "playwright-cache")
+
     def test_finite_material_motion_transfers_to_editable_route(self):
         # A laboratory conveyor is independent of the wine and grid showcase scenes.
         path = [(6.2, 3.1), (7.8, 3.1), (8.0, 3.9)]
