@@ -1,6 +1,5 @@
 <title>Сравнение вариантов</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
 /* Монтажный стол: варианты презентации столбцами, одни и те же моменты по строкам; внизу — решение. */
 :root {
@@ -81,6 +80,7 @@ pre.json { margin: 0; max-height: 180px; overflow: auto; font: 11.5px/1.45 var(-
       <h2>Итог</h2>
       <div id="sum" class="mono"></div>
       <button class="btn" id="save" type="button">Сохранить решение</button>
+      <button class="btn" id="download-choice" type="button" hidden>Скачать JSON</button>
       <div class="status" id="status" role="status"></div>
       <details><summary class="mono">Решение текстом (если сохранить не получилось)</summary><pre class="json" id="json"></pre></details>
     </div>
@@ -143,8 +143,10 @@ const h = (tag, attrs = {}, kids = []) => {
 let V = DATA.variants; const L = V.map(v => v.label);
 const PARTS = [["palette", "Палитра"], ["navigation", "Навигация"], ["transition", "Переходы"], ["motif", "Мотив"]];  // подписи переводятся при показе
 let state = { best: L[0], from: Object.fromEntries(PARTS.map(([k]) => [k, L[0]])), notes: "" };
+let stopTimeline = () => {};
 
 function table() {
+stopTimeline();
 $("#topic").textContent = DATA.topic;
 $("#from").replaceChildren();
 if (DATA.brief_url) {  // варианты собраны по выбору из опроса — ссылка обратно
@@ -152,12 +154,54 @@ if (DATA.brief_url) {  // варианты собраны по выбору из
     h("a", { href: DATA.brief_url, target: "_blank", rel: "noopener", text: T("опросе") }), document.createTextNode("."));
 }
 const cols = $("#cols"); cols.replaceChildren(); cols.style.setProperty("--n", V.length);
+const evidence = V.every(v => v.evidence) ? V.map(v => v.evidence) : [];
 cols.append(h("div"));
 V.forEach(v => cols.append(h("div", { class: "hd" }, [h("span", { class: "lab", text: v.label }),
   h("span", { class: "meta", text: `${v.palette_title} · ${v.navigation_title}` }),
-  h("span", { class: "meta", text: v.accents_title ? T("акценты: ") + v.accents_title : T("только Morph") }),
+  h("span", { class: "meta", text: v.evidence ? v.variant.transition.main :
+    v.accents_title ? T("акценты: ") + v.accents_title : T("только Morph") }),
   h("span", { class: "qa", text: `${v.slides} ${T("слайдов")} · lint ${v.qa.lint} · ${T("движение")} ${v.qa.motion} · XSD ${v.qa.xsd}` })])));
-for (const [key, title] of DATA.moments) {
+if (evidence.length) {
+  const times = evidence[0].frames.map(([ms]) => ms);
+  const cursor = h("input", { type: "range", min: 0, max: times.length - 1, value: 0, "aria-label": T("Время кадра") });
+  const time = h("output", { text: "0 ms" });
+  const images = evidence.map((e, i) => h("img", { class: "zoomable", alt: `${V[i].label}: ${e.title}` }));
+  let timer = null;
+  function frame(i) {
+    cursor.value = i;
+    cursor.setAttribute("aria-valuetext", `${times[i]} ms`);
+    time.value = `${times[i]} ms`;
+    images.forEach((img, n) => { img.src = evidence[n].frames[i][1]; });
+  }
+  function pause() { clearTimeout(timer); timer = null; }
+  function play() {
+    pause();
+    frame(0);
+    function advance(i) {
+      if (i >= times.length) return;
+      timer = setTimeout(() => { frame(i); advance(i + 1); }, times[i] - times[i - 1]);
+    }
+    advance(1);
+  }
+  cursor.addEventListener("input", () => { pause(); frame(Number(cursor.value)); });
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const playButton = h("button", { type: "button", text: T("Повтор"), disabled: motion.matches, onclick: play });
+  const motionChanged = () => { pause(); playButton.disabled = motion.matches; };
+  motion.addEventListener("change", motionChanged);
+  stopTimeline = () => { pause(); motion.removeEventListener("change", motionChanged); };
+  cols.append(h("div", { class: "rowlab", text: evidence[0].title }));
+  const controls = h("div", { class: "cell seg", style: "grid-column:2/-1" }, [
+    playButton, h("button", { type: "button", text: T("Пауза"), onclick: pause }), cursor, time
+  ]);
+  cols.append(controls);
+  cols.append(h("div"));
+  evidence.forEach((e, i) => {
+    cols.append(h("div", { class: "cell" }, [images[i], h("p", { class: "meta", text: e.method }),
+      h("a", { href: e.artifact, text: `PPTX ${V[i].label} · SHA-256 ${e.sha256.slice(0, 12)}`, title: e.sha256 })]));
+  });
+  frame(0);
+}
+for (const [key, title] of evidence.length ? [] : DATA.moments) {
   cols.append(h("div", { class: "rowlab", text: title }));
   V.forEach(v => cols.append(h("div", { class: "cell" }, v.gifs[key]
     ? h("img", { class: "zoomable", src: v.gifs[key], alt: `${v.label}: ${title}`, loading: "lazy" }) : h("div", { class: "pattern", text: T("нет") }))));
@@ -190,48 +234,68 @@ function render() {
 }
 function payload() {
   const pick = k => V.find(x => x.label === state.from[k]).variant;
+  const selectedEvidence = V.find(x => x.label === state.from.transition)?.evidence;
   return { topic: DATA.topic, best: state.best, from: state.from,
     result: { palette: pick("palette").palette, navigation: pick("navigation").navigation, motif: pick("motif").motif,
-      transition: pick("transition").transition }, notes: state.notes };
+      transition: pick("transition").transition }, notes: state.notes,
+    ...(selectedEvidence ? { scene: selectedEvidence.scene, artifact_sha256: selectedEvidence.sha256 } : {}) };
 }
 $("#notes").oninput = e => { state.notes = e.target.value; $("#json").textContent = JSON.stringify(payload(), null, 1); };
 
 const status = (t, err) => { const s = $("#status"); s.textContent = t; s.classList.toggle("err", !!err); };
-const choiceKey = "deckcraft:compare:" + (DATA.topic);
-const db = { doc: () => ({
-  set: async value => {
-    try { localStorage.setItem(choiceKey, JSON.stringify(value)); } catch (_) {}
-    const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type: "application/json"}));
-    const a = document.createElement("a"); a.href = url; a.download = "deckcraft-compare-choice.json";
-    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-  },
-  get: async () => {
-    let value = null;
-    try { value = JSON.parse(localStorage.getItem(choiceKey) || "null"); } catch (_) {}
-    return {exists: value !== null, data: () => value};
-  }
-}) };
+const choiceKey = "deckcraft:compare:" + PACK.review_id;
+const isHosted = () => typeof window.openai?.setWidgetState === "function";
+function downloadChoice(value) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type: "application/json"}));
+  const a = document.createElement("a"); a.href = url; a.download = "deckcraft-compare-choice.json";
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function savedChoice() {
+  return { ...payload(), review_id: PACK.review_id, savedAt: new Date().toISOString() };
+}
+function restore(value) {
+  if (value?.review_id !== PACK.review_id ||
+      !PARTS.every(([k]) => L.includes(value.from?.[k]))) return;
+  const from = Object.fromEntries(PARTS.map(([k]) => [k, value.from[k]]));
+  const first = from[PARTS[0][0]];
+  state = { best: Object.values(from).every(x => x === first) ? first : "mix",
+    from, notes: typeof value.notes === "string" ? value.notes : "" };
+  $("#notes").value = state.notes;
+  render();
+  status(T("Загружено сохранённое решение."));
+}
+$("#download-choice").onclick = () => downloadChoice(savedChoice());
 $("#save").onclick = async () => {
-  if (!db) { status(T("Сохранение здесь недоступно — раскройте «Решение текстом» и вставьте в чат."), true); return; }
   $("#save").disabled = true;
-  try { await db.doc("compare/choice").set({ ...payload(), savedAt: new Date().toISOString() });
-    status(T("JSON скачан. Пришлите файл в чат для сборки итоговой презентации.")); }
-  catch (e) { status(T("Не сохранилось") + (e && e.code ? ` (${e.code})` : "") + T(" — скопируйте решение текстом."), true); }
-  finally { $("#save").disabled = false; }
+  const value = savedChoice();
+  try {
+    try { localStorage.setItem(choiceKey, JSON.stringify(value)); } catch (_) {}
+    const modelContent = { deckcraftCompareChoice: value };
+    if (isHosted() && new TextEncoder().encode(JSON.stringify(modelContent)).length <= 12000) {
+      try {
+        await window.openai.setWidgetState({modelContent});
+        status(T("Решение сохранено в просмотре. JSON можно скачать отдельно."));
+        return;
+      } catch (_) {}
+    }
+    downloadChoice(value);
+    status(T("JSON скачан. Пришлите файл в чат для сборки итоговой презентации."));
+  } catch (e) {
+    status(T("Не сохранилось") + (e && e.code ? ` (${e.code})` : "") + T(" — скопируйте решение текстом."), true);
+  } finally { $("#save").disabled = false; }
 };
+function hostState(saved) {
+  $("#download-choice").hidden = !isHosted();
+  restore((saved?.modelContent ?? saved)?.deckcraftCompareChoice);
+}
 const onLang = () => { DATA = PACK[LANG] || DATA; V = DATA.variants; table(); render(); };
 i18nDom(document.body);
 langSwitch(onLang);
 document.addEventListener("DOMContentLoaded", () => i18nDom(document.body));
 render();
-(async () => {
-  try {
-
-    const snap = await db.doc("compare/choice").get();
-    const s = snap && snap.exists ? snap.data() : null;
-    if (s && s.from) { state = { best: s.best, from: { ...state.from, ...s.from }, notes: s.notes || "" }; $("#notes").value = state.notes; render(); status(T("Загружено сохранённое решение.")); }
-  } catch (e) {}
-})();
+try { restore(JSON.parse(localStorage.getItem(choiceKey) || "null")); } catch (_) {}
+hostState(window.openai?.widgetState);
+window.addEventListener("openai:set_globals", event => hostState(event.detail?.globals?.widgetState));
 </script>
 <style>
 .lb { position: fixed; inset: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(6px);

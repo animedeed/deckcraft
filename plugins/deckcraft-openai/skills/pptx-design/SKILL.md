@@ -32,6 +32,15 @@ The main rule: **every slide is a composition, not a template with text plugged 
 5. **Storyboard critique** before the build (checklist §5 below).
 6. Build in `pptx-morph` → render → **critique from thumbnails** (§5) → fixes.
 7. If the user sent examples — first **reference analysis** (`references/references-protocol.md`); the recipes go into the storyboard.
+8. For a cinematic brief, a camera-led sequence, or a complex spatial handoff, consult `references/cinematography.md`. Treat its methods as choices to test against the story, not mandatory rules; keep the storyboard compact and use the existing Cam/O/Morph vocabulary.
+
+Set the desired level of detail in the brief. Minimalism is a named choice when requested or when the material needs it, not a default. Preserve the source's meaningful visual information, and give a rich subject enough texture, objects, depth and contrast to feel like its own place. Prefer specific objects and small actions over ornamental cards or lines. Keep a quiet reading beat around dense evidence.
+
+Storyboard the transition and the activity after arrival separately. A field can settle after a gust while its heading holds still, then a chart gives the viewer a quiet beat to read the data. For a wine result, let bubbles rise through the liquid while its surface ripples and settles. For an electrical network, send a pulse along real connections, energizing the relevant nodes and load. Keep values and labels legible, anchor motion to the depicted object, and stop or calm activity when the audience needs to read.
+
+For a new topic, translate these into its own concrete world. Identify the objects, materials, natural forces, machinery or social actions that actually belong to the subject. Try distinct visual metaphors against the same evidence, and keep the one that explains it best. Do not reuse wine, wheat or electricity motifs just because they are available examples.
+
+For each live scene, define the settled pose, point of origin, timing, response to reduced motion, and which content stays still. Use HTML scenes such as `liquid` or `signal` where their parameters fit; add bubbles, ripples or pulses only where they clarify the material. For PowerPoint, make a matched sequence of editable shape states with stable object names and Morph or native effects. A browser-only continuous effect is not evidence of a PowerPoint animation.
 
 ## 2. Composition: six decisions for every slide
 In detail, with techniques and examples — `references/composition.md`.
@@ -114,5 +123,6 @@ We learn techniques; we do not copy other people's images, logos and texts.
 | `references/infographics.md` | which form to choose for a number, a share, a comparison, a distribution, a flow, a cycle, a hierarchy |
 | `references/references-protocol.md` | analysis of submitted presentations and videos into recipes |
 | `references/sources.md` | studied sources and what was taken from each |
+| `references/cinematography.md` | camera, blocking, axis, framing, production design, photographic composition and motion as storytelling tools; includes a worked document-to-graph handoff |
 
 _Russian original: SKILL.ru.md_

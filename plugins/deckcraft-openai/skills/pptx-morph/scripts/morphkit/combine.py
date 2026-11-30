@@ -39,7 +39,7 @@ ACCENTS = {
 def _combos(choice: dict) -> list[dict]:
     lists = {"palette": choice.get("palettes") or [], "motif": choice.get("motifs") or [],
              "navigation": choice.get("navigation") or []}
-    lists = {k: (v if isinstance(v, list) else [v]) or [None] for k, v in lists.items()}
+    lists = {k: list(dict.fromkeys(v if isinstance(v, list) else [v])) or [None] for k, v in lists.items()}
     return [dict(zip(AXES, c)) for c in product(*(lists[a] for a in AXES))]
 
 
@@ -51,7 +51,10 @@ def plan_variants(choice: dict, n: int | None = None) -> list[dict]:
     """Варианты презентации из отмеченного: перебор комбинаций палитра × мотив × навигация, жадный выбор максимально
     непохожих (первая комбинация — из первых отмеченных, т. е. «главный» выбор пользователя). Языки движения
     разделов у варианта k — пул раздела, сдвинутый на k: у A ведёт первый язык, у B — второй…"""
-    n = n or int(choice.get("variants") or 1)
+    try:
+        n = max(1, min(len(LABELS), int(n if n is not None else choice.get("variants") or 1)))
+    except (TypeError, ValueError, OverflowError):
+        n = 1
     combos = _combos(choice)
     picked = [combos[0]]
     while len(picked) < min(n, len(combos)):
@@ -61,31 +64,26 @@ def plan_variants(choice: dict, n: int | None = None) -> list[dict]:
         picked.append(max(rest, key=lambda c: (min(_dist(c, p) for p in picked), sum(_dist(c, p) for p in picked),
                                                sum((a, c[a]) not in used for a in AXES), -combos.index(c))))
     tr = choice.get("transition") or {}
-    out = []
-    for k, c in enumerate(picked):
+    pools = {name: pool if isinstance(pool, list) else [pool] if pool else []
+             for name, pool in (choice.get("sections") or {}).items()}
+    configured = list(tr.get("accents") or [])
+    bnd = [a for a in configured if ACCENTS.get(a, ("", "", "chapter"))[2] != "finale"]
+    fin = [a for a in configured if a not in bnd][:1]
+    out, seen = [], []
+    preferred = [(picked[k] if k < len(picked) else picked[0], k) for k in range(n)]
+    for c, k in preferred + [(axes, phase) for phase in range(n) for axes in picked]:
         sections = {}
-        for name, pool in (choice.get("sections") or {}).items():
-            pool = pool if isinstance(pool, list) else [pool]
+        for name, pool in pools.items():
             sections[name] = pool[k % len(pool):] + pool[:k % len(pool)] if pool else []
-        accents = list(tr.get("accents") or [])
-        bnd = [a for a in accents if ACCENTS.get(a, ("", "", "chapter"))[2] != "finale"]
-        fin = [a for a in accents if a not in bnd][:1]
-        if n > 1 and len(bnd) > 1:  # каждый вариант пробует свой тип границы разделов — так их можно сравнить
-            accents = [bnd[k % len(bnd)]] + fin
-        diff = [a for a in AXES if k and c[a] != picked[0][a]]
-        out.append({"label": LABELS[k], **c, "transition": {"main": tr.get("main"), "accents": accents},
-                    "sections": sections, "differs": diff})
-    if n > len(combos) and n > 1:  # осей мало — варианты различаются порядком языков движения и акцентов
-        base = out[0]
-        for k in range(len(out), n):
-            v = {**base, "label": LABELS[k], "differs": ["motion"]}
-            v["sections"] = {s: p[k % len(p):] + p[:k % len(p)] if p else [] for s, p in
-                             (choice.get("sections") or {}).items()}
-            acc = list(tr.get("accents") or [])
-            bnd = [a for a in acc if ACCENTS.get(a, ("", "", "chapter"))[2] != "finale"]
-            fin = [a for a in acc if a not in bnd][:1]
-            v["transition"] = {"main": tr.get("main"), "accents": ([bnd[k % len(bnd)]] if bnd else []) + fin}
-            out.append(v)
+        accents = [bnd[k % len(bnd)]] + fin if n > 1 and len(bnd) > 1 else configured
+        variant = {**c, "transition": {"main": tr.get("main"), "accents": accents}, "sections": sections}
+        if variant in seen:
+            continue
+        seen.append(variant)
+        diff = [a for a in AXES if c[a] != picked[0][a]]
+        out.append({"label": LABELS[len(out)], **variant, "differs": diff or (["motion"] if out else [])})
+        if len(out) == n:
+            break
     return out
 
 

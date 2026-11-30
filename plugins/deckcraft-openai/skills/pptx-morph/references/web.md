@@ -106,9 +106,14 @@ dramatic — speed, amplitude, density, overshoot), `delay`, `step` (on click), 
 
 * `liquid(glass, level_from, level_to, …)` — wine in a `Glass`: the wave settles after the transition and the pour,
   ripples, bubbles, foam, a highlight; the surface stays level in a tilted glass too.
+  Set `motion_for=3.5` for a short accent with a quiet final frame. Use `n_bubbles` and
+  `bubble_color` to distinguish liquids. `motion_for` leaves the pour duration intact.
 * `pour(src, dst, …)` / `pour_into(glass, from_obj, level_from, level_to)` — a stream that accelerates, with drops,
   splashes and rings; from a bottle neck or a tilted glass, with the fill.
 * `bubbles`, `drip`, `stain` (spreads and dries with a ring), `ripple`.
+* `sway([((x, y), [names])], mode="gust", dur=2.6, angle=5)` — finite, anchored motion
+  for objects such as a stalk and its grains. Coordinates are in slide inches and names
+  match the slide objects. Use `mode="breeze"` for a series of gentler oscillations.
 * `particles(n ≤ 6000, layouts, shares, colors, labels, …)` — layouts cloud, clusters, grid, groups, bars, into (into
   glasses: the particles fall inside and dissolve in the wine); phases — `SC.phase(kind, at, dur, stagger)`.
 * `signal(layers, edges="auto", …)` — pulses along graph edges layer by layer, node flashes, bars and a number at the

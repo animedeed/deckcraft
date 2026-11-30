@@ -44,7 +44,7 @@ LAYOUTS = ("cloud", "clusters", "grid", "groups", "bars", "into")
 FIELDS = ("radial", "linear", "wave", "ring")
 MAX_PARTICLES = 6000
 
-__all__ = ["liquid", "pour", "pour_into", "bubbles", "drip", "stain", "particles", "phase", "signal", "counter", "clock",
+__all__ = ["liquid", "pour", "pour_into", "bubbles", "drip", "stain", "particles", "phase", "signal", "counter", "clock", "sway",
            "gauge", "terminal", "sparks", "confetti", "ripple", "grain", "halftone", "chart_draw", "bars_grow",
            "CHARACTERS", "SCENES"]
 
@@ -152,7 +152,7 @@ def liquid(glass: str, level_from: float | None = None, level_to: float | None =
            dur: float = 1.2, ease: str = "inOut", character: str = "lively", waves: bool = True, bubbles: bool = True,
            shimmer: bool = True, foam: bool = True, n_bubbles: int | None = None, kick: float = 1.0, amp: float = 1.0,
            layer_index: int | None = None, bubble_color: str | None = None, seed: int = 1, step: int | None = None,
-           layer: str = "over") -> dict:
+           layer: str = "over", motion_for: float | None = None) -> dict:
     """Живое вино в бокале Glass: поверхность колышется (синус с затуханием после перехода и после налива, мелкая
     рябь всегда), пузырьки поднимаются со дна и лопаются у поверхности, блик `_hl` дрожит, на поверхности бегает
     искра; при изменении уровня — пена. Контур верхнего слоя `!!{glass}_lq{i}` пересчитывается каждый кадр по
@@ -165,6 +165,7 @@ def liquid(glass: str, level_from: float | None = None, level_to: float | None =
     (ядро во время Morph модификаторы не применяет). dur/ease — налив; kick — сила «толчка» после перехода (0 — без);
     amp — общий множитель волн; layer_index — какой слой вина менять (по умолчанию верхний ненулевой).
     character: calm — тихая рябь и редкие пузырьки; lively — заметное колыхание; dramatic — сильный плеск, много пены.
+    motion_for — время затухания в секундах после delay. Налив сохраняет свой dur.
     """
     k = "liquid"
     for nm, v in (("level_from", level_from), ("level_to", level_to)):
@@ -177,6 +178,8 @@ def liquid(glass: str, level_from: float | None = None, level_to: float | None =
                  bubbles=bool(bubbles), shimmer=bool(shimmer), foam=bool(foam),
                  n_bubbles=None if n_bubbles is None else int(_num(k, "n_bubbles", n_bubbles, 0, 80)),
                  kick=_r(_num(k, "kick", kick, 0, 5), 3), amp=_r(_num(k, "amp", amp, 0, 5), 3),
+                 **({"motion_for": _r(_num(k, "motion_for", motion_for, .2, 120), 3)}
+                    if motion_for is not None else {}),
                  layer_index=None if layer_index is None else int(_num(k, "layer_index", layer_index, 0, 40)),
                  bubble_color=_color(k, "bubble_color", bubble_color))
 
@@ -661,7 +664,55 @@ def bars_grow(box: Sequence[float] | None = None, values: Sequence | None = None
                  stagger=_r(_num(k, "stagger", stagger, 0, 10), 3))
 
 
+def sway(groups: Iterable, *, dur: float = 2.6, delay: float = 0.0, stagger: float = 0.058,
+         angle: float = 5, mode: str = "gust") -> dict:
+    """Качнуть группы объектов вокруг заданных точек и мягко вернуть в покой.
+
+    groups — iterable пар ``(origin_inches=(x, y), names=[...])``. Stagger сдвигает
+    старт целой группы; связанные объекты внутри неё движутся синхронно. ``gust`` — один затухающий цикл;
+    ``breeze`` — три лёгких цикла за указанную dur. Обе анимации конечны.
+    """
+    k = "sway"
+    _choice(k, "mode", mode, ("gust", "breeze"))
+    dur_v = _num(k, "dur", dur, 0.1, 120)
+    delay_v = _num(k, "delay", delay, 0, 600)
+    stagger_v = _num(k, "stagger", stagger, 0, 10)
+    angle_v = _num(k, "angle", angle, 0, 45)
+    if isinstance(groups, (str, bytes)):
+        _err(k, "groups должен быть iterable пар (origin_inches, names)")
+    try:
+        raw_groups = list(groups)
+    except TypeError:
+        _err(k, "groups должен быть iterable пар (origin_inches, names)")
+    if not raw_groups:
+        _err(k, "нужна хотя бы одна группа")
+    clean, seen = [], set()
+    for gi, group in enumerate(raw_groups):
+        if not isinstance(group, (list, tuple)) or len(group) != 2:
+            _err(k, f"groups[{gi}] должна быть парой (origin_inches, names)")
+        origin, names = group
+        origin_px = _pt(k, f"groups[{gi}].origin_inches", origin, allow_name=False)
+        if isinstance(names, (str, bytes)):
+            _err(k, f"groups[{gi}].names должен быть последовательностью имён")
+        try:
+            names = list(names)
+        except TypeError:
+            _err(k, f"groups[{gi}].names должен быть последовательностью имён")
+        if not names:
+            _err(k, f"groups[{gi}].names не должен быть пустым")
+        valid = []
+        for ni, name in enumerate(names):
+            name = _name(k, f"groups[{gi}].names[{ni}]", name)
+            if name in seen:
+                _err(k, f"объект {name!r} указан больше одного раза")
+            seen.add(name)
+            valid.append(name)
+        clean.append({"origin": origin_px, "names": valid})
+    return _base(k, "lively", delay_v, 1, None, "over", groups=clean,
+                 dur=_r(dur_v, 3), stagger=_r(stagger_v, 3), angle=_r(angle_v, 2), mode=mode)
+
+
 SCENES = {"liquid": liquid, "pour": pour, "bubbles": bubbles, "drip": drip, "stain": stain, "particles": particles,
           "signal": signal, "counter": counter, "clock": clock, "gauge": gauge, "terminal": terminal, "sparks": sparks,
           "confetti": confetti, "ripple": ripple, "grain": grain, "halftone": halftone, "chart-draw": chart_draw,
-          "bars-grow": bars_grow}
+          "bars-grow": bars_grow, "sway": sway}

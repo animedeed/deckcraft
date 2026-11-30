@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import argparse
 import importlib
 import json
 import sys
@@ -53,13 +54,16 @@ def variant_gif(fam: str, key: str, theme, out: Path, w: int = 360, fps: int = 8
 
 
 def main() -> None:
-    out = Path(sys.argv[1])
-    tname = sys.argv[sys.argv.index("--theme") + 1] if "--theme" in sys.argv else "ink"
-    lang = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else "ru"
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--theme", choices=[p.theme.name for p in CATALOG], default="ink")
+    parser.add_argument("--lang", choices=["ru", "en"], default="ru")
+    args = parser.parse_args()
+    out, tname, lang = args.output, args.theme, args.lang
     from morphkit.i18n import set_lang
     set_lang(lang)
     theme = next(p.theme for p in CATALOG if p.theme.name == tname)
-    index = {"palettes": [], "gifs": {}}
+    index = {"palettes": [], "gifs": {}, "skipped": {}}
     for p in CATALOG:
         palette_card(p.theme, out / "palette" / f"{p.theme.name}.png", lang)
         index["palettes"].append({"key": p.theme.name, "title": p.title, "why": p.why, "dark": p.dark,
@@ -75,7 +79,14 @@ def main() -> None:
         own = {"f_wine": "lab", "f_energy": "grid", "f_docs": "registry", "f_neural": "neuro", "f_nature": "forest",
                "f_data": "ledger"}.get(fam, tname)
         th = next(p.theme for p in CATALOG if p.theme.name == own)
-        variant_gif(fam, key, th, out / "gif" / name, lang=lang)
+        try:
+            variant_gif(fam, key, th, out / "gif" / name, lang=lang)
+        except ModuleNotFoundError as error:
+            if error.name != "matplotlib":
+                raise
+            index["skipped"][f"{fam}:{key}"] = "optional dependency: matplotlib"
+            print("skip", name, "matplotlib", flush=True)
+            continue
         index["gifs"][f"{fam}:{key}"] = f"gif/{name}"
         print("gif", name, flush=True)
     from morphkit.combine import ACCENTS
@@ -84,7 +95,7 @@ def main() -> None:
         variant_gif("f_nav", f"x_{key}", theme, out / "gif" / name, lang=lang)
         index["gifs"][f"f_nav:x_{key}"] = f"gif/{name}"
         print("gif", name, flush=True)
-    (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1))
+    (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

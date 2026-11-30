@@ -1,3 +1,8 @@
+# 0.3.8 — Material and route motion
+
+- Teach brief and build skills to plan material detail, depth and live motion for arbitrary themes.
+- Add a finite liquid accent, grouped anchored sway, and an editable single-pass marker driven by a shared path.
+
 # 0.3.6 — ChatGPT GitHub import and motion review
 
 - Document workspace GitHub import separately from verified public-directory publication.

@@ -19,6 +19,7 @@ import sys
 import zipfile
 from functools import lru_cache
 from pathlib import Path
+from unicodedata import category
 
 from lxml import etree
 from PIL import Image, ImageDraw, ImageFont
@@ -57,6 +58,8 @@ FONT_ALIASES = {
     "Liberation Mono": [("LiberationMono-Regular.ttf", "LiberationMono-Bold.ttf"), ("cour.ttf", "courbd.ttf"),
                         ("Courier New.ttf", "Courier New Bold.ttf")],
     "DejaVu Sans": [("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"), ("arial.ttf", "arialbd.ttf"), ("Arial.ttf", "Arial Bold.ttf")],
+    "DejaVu Serif": [("DejaVuSerif.ttf", "DejaVuSerif-Bold.ttf"), ("georgia.ttf", "georgiab.ttf"),
+                     ("times.ttf", "timesbd.ttf")],
 }
 FONT_DIRS = [Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), Path.home() / ".fonts",
              Path.home() / ".local/share/fonts", Path("/Library/Fonts"), Path("/System/Library/Fonts"),
@@ -64,37 +67,87 @@ FONT_DIRS = [Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), Path.home
              Path("C:/Windows/Fonts"), Path.home() / "AppData/Local/Microsoft/Windows/Fonts"]
 
 
+@lru_cache(maxsize=4096)
+def _has_glyph(path: str, char: str) -> bool:
+    font = _coverage_font(path)
+    if font is None:
+        return False
+    glyph = font.getmask(char)
+    missing = font.getmask("\U0010FFFF")
+    return glyph.size != missing.size or bytes(glyph) != bytes(missing)
+
+
 @lru_cache(maxsize=64)
-def _find_font_file(qa_font: str, bold: bool) -> str:
-    """Файл шрифта для замеров: известный путь Linux → fc-match → поиск метрической замены в папках шрифтов ОС.
-    Ничего не нашлось — пустая строка (font_obj возьмёт встроенный шрифт PIL, замеры станут приблизительными)."""
-    files = FONT_FILES.get(qa_font)
-    if files and Path(files[1 if bold else 0]).exists():
-        return files[1 if bold else 0]
-    import shutil
+def _coverage_font(path: str) -> ImageFont.FreeTypeFont | None:
+    try:
+        return ImageFont.truetype(path, size=32)
+    except OSError:
+        return None
+
+
+@lru_cache(maxsize=64)
+def _fontconfig_path(qa_font: str, bold: bool) -> str:
     if shutil.which("fc-match"):
-        out = subprocess.run(["fc-match", "-f", "%{file}", f"{qa_font}:{'bold' if bold else 'regular'}"],
-                             capture_output=True, text=True).stdout.strip()
-        if out and Path(out).exists():
-            return out
-    for pair in FONT_ALIASES.get(qa_font, []):
-        want = pair[1 if bold else 0]
-        for d in FONT_DIRS:
-            if d.exists():
-                hit = next(iter(d.rglob(want)), None)
-                if hit:
-                    return str(hit)
+        return subprocess.run(["fc-match", "-f", "%{file}", f"{qa_font}:{'bold' if bold else 'regular'}"],
+                              capture_output=True, text=True).stdout.strip()
+    return ""
+
+
+@lru_cache(maxsize=128)
+def _alias_paths(filename: str) -> tuple[str, ...]:
+    return tuple(str(hit) for directory in FONT_DIRS if directory.exists()
+                 if (hit := next(directory.rglob(filename), None)))
+
+
+def _font_candidates(qa_font: str, bold: bool):
+    index = int(bold)
+    files = FONT_FILES.get(qa_font)
+    if files:
+        yield files[index], False
+    out = _fontconfig_path(qa_font, bold)
+    if out:
+        yield out, False
+    aliases = FONT_ALIASES.get(qa_font, [])
+    fallbacks = FONT_ALIASES["DejaVu Sans"] + FONT_ALIASES["Liberation Serif"]
+    for pair in dict.fromkeys(aliases + fallbacks):
+        for hit in _alias_paths(pair[index]):
+            yield hit, pair not in aliases
+
+
+@lru_cache(maxsize=512)
+def _find_font_file(qa_font: str, bold: bool, required: str = "") -> str:
+    """Prefer complete coverage, then keep the font that can draw the most requested glyphs."""
+    best, count = "", -1
+    for path, approximate in _font_candidates(qa_font, bold):
+        if not Path(path).is_file() or _coverage_font(path) is None:
+            continue
+        covered = sum(_has_glyph(path, char) for char in required)
+        if covered == len(required):
+            if approximate:
+                print(f"morphkit: {qa_font!r} заменён на {Path(path).name}; замеры приблизительные",
+                      file=sys.stderr)
+            return path
+        if covered > count:
+            best, count = path, covered
+    if best:
+        print(f"morphkit: {Path(best).name} покрывает {count}/{len(required)} символов; замеры приблизительные",
+              file=sys.stderr)
+        return best
     print(f"morphkit: шрифт {qa_font!r} не найден — замеры текста приблизительные (установите {qa_font})",
           file=sys.stderr)
     return ""
 
 
 @lru_cache(maxsize=256)
-def font_obj(qa_font: str, bold: bool, size_tenths: int) -> ImageFont.FreeTypeFont:
-    path = _find_font_file(qa_font, bold)
+def _load_font(path: str, size_tenths: int) -> ImageFont.FreeTypeFont:
     if not path:
         return ImageFont.load_default(size=max(size_tenths, 1))
     return ImageFont.truetype(path, size=max(size_tenths, 1))
+
+
+def font_obj(qa_font: str, bold: bool, size_tenths: int, text: str = "") -> ImageFont.FreeTypeFont:
+    required = "".join(sorted({char for char in text if not char.isspace() and category(char) != "Cf"}))
+    return _load_font(_find_font_file(qa_font, bold, required), size_tenths)
 
 
 def line_width_in(theme: Theme, o: O, line: str, runs=None) -> float:
@@ -104,7 +157,7 @@ def line_width_in(theme: Theme, o: O, line: str, runs=None) -> float:
         face = theme.font("mono" if run.mono else o.font)
         bold = o.b if run.bold is None else run.bold
         text = run.text.upper() if o.caps else run.text
-        f = font_obj(theme.qa_font(face), bold, int(o.sz * 10))
+        f = font_obj(theme.qa_font(face), bold, int(o.sz * 10), text)
         total += f.getlength(text) / 10 / 72 + max(len(text) - 1, 0) * o.tracking / 72
     if o.bullets and line.strip():
         total += 0.25

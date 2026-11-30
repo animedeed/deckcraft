@@ -1,6 +1,4 @@
 <title>Бриф презентации</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
 /* Пульт режиссёра: слева — разделы выбора с превью, справа — липкая сводка выбранного и кнопка «Сохранить». */
 :root {
@@ -338,13 +336,15 @@ const titles = (list, keys) => keys.map(k => titleOf(list, k)).join(", ");
 
 // тот же алгоритм, что morphkit.combine.plan_variants: максимально непохожие комбинации
 function planVariants() {
-  const lists = { palette: state.palettes, motif: state.motifs, navigation: state.navigation };
+  const unique = values => values.length ? [...new Set(values)] : [null];
+  const lists = { palette: unique(state.palettes), motif: unique(state.motifs), navigation: unique(state.navigation) };
+  const requested = Math.max(1, Math.min(3, Number(state.variants) || 1));
   const combos = [];
   for (const p of lists.palette) for (const m of lists.motif) for (const n of lists.navigation) combos.push({ palette: p, motif: m, navigation: n });
   const better = (a, b) => { for (let j = 0; j < a.length; j++) if (a[j] !== b[j]) return a[j] > b[j]; return false; };
   const dist = (a, b) => AX.reduce((s, [k]) => s + (a[k] !== b[k]), 0);
   const picked = [combos[0]];
-  while (picked.length < Math.min(state.variants, combos.length)) {
+  while (picked.length < Math.min(requested, combos.length)) {
     const used = new Set(picked.flatMap(p => AX.map(([k]) => k + ":" + p[k])));
     let best = null, bk = null;
     combos.forEach((c, i) => {
@@ -355,8 +355,25 @@ function planVariants() {
     });
     picked.push(best);
   }
-  while (picked.length < state.variants) picked.push({ ...picked[0], motionOnly: true });
-  return picked;
+  const boundary = state.transition.accents.filter(key => DATA.accents.find(a => a.key === key)?.kind !== "finale");
+  const final = state.transition.accents.filter(key => !boundary.includes(key)).slice(0, 1);
+  const seen = new Set(), variants = [];
+  const preferred = Array.from({length: requested}, (_, i) => [picked[i] || picked[0], i]);
+  const alternatives = preferred.flatMap((_, i) => picked.map(axes => [axes, i]));
+  for (const [axes, i] of [...preferred, ...alternatives]) {
+    const pools = Object.values(state.sections).map(pool => {
+      const offset = pool.length ? i % pool.length : 0;
+      return [...pool.slice(offset), ...pool.slice(0, offset)];
+    });
+    const accents = requested > 1 && boundary.length > 1
+      ? [boundary[i % boundary.length], ...final] : state.transition.accents;
+    const signature = JSON.stringify([axes, pools, accents]);
+    if (seen.has(signature)) continue;
+    seen.add(signature);
+    variants.push({ ...axes, motionOnly: variants.length > 0 && dist(axes, picked[0]) === 0 });
+    if (variants.length === requested) break;
+  }
+  return variants;
 }
 
 function summary() {
@@ -374,6 +391,9 @@ function summary() {
     onclick: () => { state.variants = n; persist(); summary(); } })));
   const plan = $("#plan"); plan.replaceChildren();
   const vars = state.variants > 1 ? planVariants() : [];
+  if (vars.length && vars.length < state.variants) {
+    plan.append(h("p", { class: "hint", text: T("Добавьте палитру, мотив или язык движения для других вариантов.") }));
+  }
   vars.forEach((v, i) => {
     const base = vars[0];
     const diff = i === 0 ? T("главный выбор") : v.motionOnly ? T("другой ведущий язык движения")
@@ -412,7 +432,8 @@ $("#save").onclick = async () => {
   $("#save").disabled = true; status(T("Сохраняю…"));
   try {
     await db.doc("brief/choice").set({ ...payload(), savedAt: new Date().toISOString() });
-    status(state.variants > 1 ? T("JSON скачан. Пришлите его в чат для сборки {n} вариантов.").replace("{n}", state.variants)
+    const available = planVariants().length;
+    status(available > 1 ? T("JSON скачан. Пришлите его в чат для сборки {n} вариантов.").replace("{n}", available)
       : T("JSON скачан. Пришлите файл в чат или вставьте выбор текстом."));
   } catch (e) {
     status(T("Не сохранилось") + (e && e.code ? ` (${e.code})` : "") + T(". Скопируйте выбор текстом ниже и вставьте в чат."), true);

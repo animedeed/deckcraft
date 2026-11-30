@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from hashlib import sha256
 import importlib.util
 import json
 import os
@@ -10,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins/deckcraft-openai"
@@ -19,7 +21,10 @@ from morphkit import O, Slide, build_pptx
 from morphkit import qa
 from morphkit.html import export_html
 from morphkit.catalog import auto_brief
+from morphkit.combine import plan_variants
 from morphkit.palette import CATALOG
+from morphkit.recipes import travelling_marker
+from morphkit.scenes import liquid
 from pptx import Presentation
 
 BROWSER = "--browser" in sys.argv
@@ -35,6 +40,71 @@ def load_module(name, path):
 
 
 class OpenAIPackage(unittest.TestCase):
+    def test_finite_material_motion_transfers_to_editable_route(self):
+        # A laboratory conveyor is independent of the wine and grid showcase scenes.
+        path = [(6.2, 3.1), (7.8, 3.1), (8.0, 3.9)]
+        dot, effects = travelling_marker("box-marker", path, color="accent", seconds=1.8)
+        self.assertEqual(effects[1].path, path)
+        self.assertFalse(effects[1].repeat)
+        self.assertEqual(liquid("tank", motion_for=3.45)["motion_for"], 3.45)
+        self.assertNotIn("motion_for", liquid("tank"))
+        with self.assertRaises(ValueError):
+            liquid("tank", motion_for=-1)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            deck = [Slide([dot], fx=effects)]
+            theme = CATALOG[0].theme
+            html, pptx = root / "transport.html", root / "transport.pptx"
+            export_html(deck, theme, html)
+            build_pptx(deck, theme, pptx)
+            self.assertIn('"path":[[6.2,3.1],[7.8,3.1],[8.0,3.9]]', html.read_text(encoding="utf-8"))
+            with ZipFile(pptx) as archive:
+                self.assertIn(b"<p:animMotion", archive.read("ppt/slides/slide1.xml"))
+            self.assertEqual(Presentation(pptx).slides[0].shapes[0].name, "box-marker")
+
+    def test_variant_count_respects_available_distinct_choices(self):
+        self.assertEqual([v["label"] for v in plan_variants({"variants": 500})], ["A"])
+        choice = {"palettes": ["ink", "ink"], "sections": {"Документы": ["camera", "fade"]}, "variants": 3}
+        self.assertEqual([v["label"] for v in plan_variants(choice)], ["A", "B"])
+        self.assertEqual(plan_variants({"variants": "old-format"})[0]["label"], "A")
+        choice["palettes"] = ["ink", "neuro"]
+        variants = plan_variants(choice)
+        self.assertEqual([v["label"] for v in variants], ["A", "B", "C"])
+        self.assertEqual(len({(v["palette"], tuple(v["sections"]["Документы"])) for v in variants}), 3)
+
+    def test_font_selection_rejects_incomplete_cyrillic_substitute(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bad, good = [str(Path(directory) / name) for name in ("bad.woff2", "good.ttf")]
+            for path in (bad, good):
+                Path(path).touch()
+            with patch.object(qa, "_fontconfig_path", return_value=bad), \
+                    patch.object(qa, "_alias_paths", return_value=(good,)), \
+                    patch.object(qa, "_coverage_font", return_value=True), \
+                    patch.object(qa, "_has_glyph", side_effect=lambda path, char: path == good or char == "К"):
+                qa._find_font_file.cache_clear()
+                try:
+                    self.assertEqual(qa._find_font_file("unlisted", False, "Ки"), good)
+                    self.assertEqual(qa._find_font_file("unlisted", False, "Ки✓"), good)
+                finally:
+                    qa._find_font_file.cache_clear()
+
+    def test_comparison_evidence_rejects_changed_artifact(self):
+        compare = load_module("compare", PLUGIN / "skills/deck-build/scripts/compare_page.py")
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            artifact = source / "deck.pptx"
+            artifact.write_bytes(b"original")
+            (source / "frame.png").write_bytes(b"frame")
+            record = {"scene": "proof", "title": "S1 to S2", "method": "simulation",
+                      "artifact": artifact.name, "sha256": compare.sha256(artifact.read_bytes()).hexdigest(),
+                      "frames": [[0, "frame.png"]]}
+            result = compare._copy_evidence(record, source, source / "out", "A", {})
+            self.assertEqual(result["sha256"], record["sha256"])
+            artifact.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "Сборка изменилась"):
+                compare._copy_evidence(record, source, source / "out", "A", {})
+            self.assertEqual((source / "out" / result["artifact"]).read_bytes(), b"original")
+
     def test_package_has_no_desktop_requirement(self):
         for relative in ('plugin.json', '.codex-plugin/plugin.json'):
             manifest = json.loads((PLUGIN / relative).read_text(encoding='utf-8'))
@@ -81,6 +151,63 @@ class OpenAIPackage(unittest.TestCase):
                 self.assertIn(f"Speaker note {i}", slide.notes_slide.notes_text_frame.text)
             self.assertIn("Speaker note 2", (out / "deck.html").read_text(encoding="utf-8"))
 
+    @unittest.skipUnless(BROWSER, "add --browser to exercise the comparison widget")
+    def test_compare_choice_widget_and_json_fallback(self):
+        from playwright.sync_api import sync_playwright
+
+        compare = load_module("deckcraft_compare", PLUGIN / "skills/deck-build/scripts/compare_page.py")
+        with tempfile.TemporaryDirectory() as directory, sync_playwright() as playwright:
+            out = Path(directory)
+            variants = []
+            for label in ("A", "B"):
+                variant = out / label
+                variant.mkdir()
+                report = {"variant": {"label": label, "palette": CATALOG[0].theme.name,
+                                      "motif": "bunch", "navigation": "menu"},
+                          "slides": 2, "lint_errors": 0, "motion_lint": 0, "xsd": "skipped"}
+                (variant / "report.json").write_text(json.dumps(report), encoding="utf-8")
+                variants.append(variant)
+            manifest = compare.build(out / "compare", variants, "Data model", lang="en")
+            launch = {"executable_path": os.environ["DECKCRAFT_CHROME"]} if os.environ.get("DECKCRAFT_CHROME") else {}
+            browser = playwright.chromium.launch(**launch)
+            page = browser.new_page(accept_downloads=True)
+            url = "https://deckcraft.test/compare"
+            page.route(url, lambda route: route.fulfill(path=manifest["page"], content_type="text/html; charset=utf-8"))
+            page.add_init_script("""
+                window.openai = {setWidgetState: async data => {
+                    if (window.rejectSave) throw new Error("Unavailable");
+                    window.savedChoice = data.modelContent.deckcraftCompareChoice;
+                }};
+            """)
+            page.goto(url)
+            page.locator("#best").get_by_role("button", name="B").click()
+            page.locator("#notes").fill("Stage the labels")
+            page.locator("#save").click()
+            self.assertIn("saved in the preview", page.locator("#status").inner_text())
+            saved = page.evaluate("window.savedChoice")
+            self.assertEqual((saved["best"], saved["notes"]), ("B", "Stage the labels"))
+            page.reload()
+            self.assertEqual(page.locator("#notes").input_value(), "Stage the labels")
+            page.evaluate("""saved => {
+                const value = {...saved, review_id:"different", notes:"Wrong review"};
+                window.dispatchEvent(new CustomEvent("openai:set_globals",
+                    {detail:{globals:{widgetState:{modelContent:{deckcraftCompareChoice:value}}}}}));
+            }""", saved)
+            self.assertEqual(page.locator("#notes").input_value(), "Stage the labels")
+            page.evaluate("""saved => {
+                const value = {...saved, notes:"From host"};
+                window.dispatchEvent(new CustomEvent("openai:set_globals",
+                    {detail:{globals:{widgetState:{modelContent:{deckcraftCompareChoice:value}}}}}));
+            }""", saved)
+            self.assertEqual(page.locator("#notes").input_value(), "From host")
+            for control in ("#download-choice", "#save"):
+                page.evaluate("window.rejectSave = true")
+                with page.expect_download() as downloaded:
+                    page.locator(control).click()
+                copy = json.loads(Path(downloaded.value.path()).read_text())
+                self.assertEqual((copy["best"], copy["review_id"]), ("B", saved["review_id"]))
+            browser.close()
+
     @unittest.skipUnless(BROWSER, "add --browser to exercise JSON downloads and UI")
     def test_visual_choice_roundtrip_and_html_controls(self):
         from playwright.sync_api import sync_playwright
@@ -105,6 +232,15 @@ class OpenAIPackage(unittest.TestCase):
                 (d / "report.json").write_text(json.dumps(report), encoding="utf-8")
                 variants.append(d)
             compare_page.build(out / "compare", variants, topic="Data model", lang="en")
+            legacy_scope = {
+                "topics": ["", "Data model"], "brief_url": "", "assets": {},
+                "variants": [{"label": label, "variant": {"label": label, "palette": CATALOG[0].theme.name,
+                             "motif": "bunch", "navigation": "menu"}, "slides": 2, "gifs": {}, "sheet": None,
+                             "pattern": [], "qa": {"lint": 0, "motion": 0, "xsd": "skipped"}}
+                             for label in ("A", "B")],
+            }
+            legacy_id = sha256(json.dumps(legacy_scope, sort_keys=True).encode()).hexdigest()[:24]
+            self.assertIn(legacy_id, (out / "compare/index.html").read_text(encoding="utf-8"))
             errors = []
             with sync_playwright() as p:
                 launch = {"executable_path": os.environ["DECKCRAFT_CHROME"]} if os.environ.get("DECKCRAFT_CHROME") else {}
@@ -115,6 +251,12 @@ class OpenAIPackage(unittest.TestCase):
                 page.wait_for_selector("#show-ui")
                 default = json.loads(page.locator("#json").text_content())
                 self.assertEqual(len(default["show_ui"]["toolbar"]), 9)
+                page.locator("#nvar").get_by_role("button", name="3").click()
+                self.assertEqual(page.locator("#plan .var").count(), 1)
+                page.locator('#pal button.opt[aria-pressed="false"]').first.click()
+                self.assertEqual(page.locator("#plan .var").count(), 2)
+                page.evaluate("state.sections[Object.keys(state.sections)[0]] = ['fragments', 'dots']; summary()")
+                self.assertEqual(page.locator("#plan .var").count(), 3)
                 for key in ("pen", "laser", "presenter", "fullscreen", "help"):
                     page.locator(f'input[data-ui="{key}"]').uncheck()
                 page.locator('input[data-ui="printNotes"]').check()

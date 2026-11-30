@@ -18,6 +18,7 @@ from typing import Sequence
 
 from . import vector as V
 from .model import Cam, Loop, O, apply_camera
+from .presets import Fx
 from .theme import SLIDE_H, SLIDE_W
 
 # ----------------------------------------------------------------------------- прожектор
@@ -263,6 +264,23 @@ def backdrop(objs: Sequence[O], k: float = 0.3, text_role: str = "line") -> list
             kw["col"] = text_role
         out.append(o.copy(**kw, meta={**o.meta, "decor": True}))
     return out
+
+
+def travelling_marker(name: str, points: Sequence[tuple[float, float]], *, color: str = "flow",
+                      size: float = .12, delay: float = .15, seconds: float = 2.0,
+                      outline: str | None = None, z: float = 8) -> tuple[O, list[Fx]]:
+    """One pass along an editable polyline, with the same timing in HTML and PPTX."""
+    if len(points) < 2 or seconds <= 0 or size <= 0 or delay < 0:
+        raise ValueError("travelling_marker needs two points, positive size/duration and nonnegative delay")
+    x, y = points[0]
+    fade = min(.16, seconds / 3)
+    dot = O(name, "oval", x - size / 2, y - size / 2, size, size, fill=color,
+            ln=outline, lw=.4, z=z, meta={"decor": True})
+    return dot, [
+        Fx("entrance_fade", name, delay=delay, dur=fade, start="at"),
+        Fx("path_custom", name, delay=delay, dur=seconds, start="at", path=list(points)),
+        Fx("exit_fade", name, delay=delay + seconds - fade, dur=fade, start="at"),
+    ]
 
 
 def flow_along(line: O, cam: Cam | None = None, n: int = 3, period: float = 2.0, color: str = "flow",

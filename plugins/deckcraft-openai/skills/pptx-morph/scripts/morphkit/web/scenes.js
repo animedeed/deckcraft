@@ -2,7 +2,7 @@
  * Регистрирует DC.scenes[kind] = { mount(ctx, params) => { frame(t, ctx), unmount() } } — см. CONTRACT.md.
  * Сцены: liquid (вино в бокале), pour (струя), bubbles, drip (капли с края), stain (пятно), particles (поле точек
  * с раскладками), signal (сигнал по сети), counter (число в тексте), clock (часы и журнал), gauge (дуговая шкала),
- * terminal, sparks, confetti, ripple, grain (зерно бумаги/плёнки), halftone (растр), chart-draw, bars-grow.
+ * terminal, sparks, confetti, ripple, grain (зерно бумаги/плёнки), halftone (растр), chart-draw, bars-grow, sway.
  * Параметры приходят из morphkit/scenes.py уже в px сцены (1 дюйм = 120 px), цвета — роли темы или #hex.
  * Время сцены lt = t − fxStart − delay (как у эффектов); step: k — начало сдвигается на момент k-го клика.
  * character: calm | lively | dramatic — множители скорости (sp), амплитуды (amp), плотности (den), перелёта (ov).
@@ -168,7 +168,7 @@ function makeEnv(ctx, p) {
 }
 /* Параметры из сырых словарей (без morphkit.scenes): start → delay; координаты в дюймах (все числа точек и рамок
  * ≤ 14) переводятся в px; units: "px" | "in" задаёт явно (scenes.py всегда пишет "px"). Синонимы старых имён. */
-const PT_KEYS = ['at', 'from', 'to', 'center'], BOX_KEYS = ['area', 'box'], LEN_KEYS = ['r', 'r_max', 'rmax', 'cell', 'floor'];
+const PT_KEYS = ['at', 'from', 'to', 'center', 'origin'], BOX_KEYS = ['area', 'box'], LEN_KEYS = ['r', 'r_max', 'rmax', 'cell', 'floor'];
 function normParams(p0) {
   const p = Object.assign({}, p0 || {});
   if (p.delay === undefined && typeof p.start === 'number') p.delay = p.start;
@@ -176,11 +176,13 @@ function normParams(p0) {
   if (p.units === undefined) {
     const nums = [], add = v => { if (Array.isArray(v)) v.forEach(add); else if (typeof v === 'number') nums.push(v) };
     for (const k of PT_KEYS.concat(BOX_KEYS)) if (Array.isArray(p[k])) add(p[k]);
+    for (const group of p.groups || []) if (group && Array.isArray(group.origin)) add(group.origin);
     if (nums.length && nums.every(v => Math.abs(v) <= 14)) inch = true;
   }
   if (inch) {
     const cv = v => Array.isArray(v) ? v.map(x => typeof x === 'number' ? x * PX : cv(x)) : v;
     for (const k of PT_KEYS.concat(BOX_KEYS)) if (Array.isArray(p[k])) p[k] = cv(p[k]);
+    if (Array.isArray(p.groups)) p.groups = p.groups.map(g => Object.assign({}, g, { origin: cv(g.origin) }));
     for (const k of LEN_KEYS) if (typeof p[k] === 'number') p[k] *= PX;
     if (p.log && Array.isArray(p.log.at)) p.log = Object.assign({}, p.log, { at: cv(p.log.at) });
     if (p.out && Array.isArray(p.out.box)) p.out = Object.assign({}, p.out, { box: cv(p.out.box) });
@@ -283,6 +285,8 @@ def('liquid', (ctx, p, env) => {
   const clampF = f => clamp(f, Math.max(.012, M.fLow + .004), M.fMax);
   const fFrom = clampF(p.level_from ?? M.f0), fTo = clampF(p.level_to ?? p.level_from ?? M.f0);
   const dur = Math.max(.05, +p.dur || 1.2), ez = E(p.ease || 'inOut'), df = Math.abs(fTo - fFrom);
+  const stop = p.motion_for == null ? Infinity : Math.max(+p.motion_for, df > .004 ? dur : 0);
+  const motion = lt => sstep(clamp((stop - lt) / .35));
   const amp = C.amp * (p.amp ?? 1), waves = p.waves !== false, size = clamp(M.rowAt(M.y0)[2] - M.rowAt(M.y0)[1], 20, 600) / 120;
   const kicks = [[0, .05 * (p.kick ?? 1)]]; if (df > .004) kicks.push([dur, .02 + .06 * Math.min(1, df * 3)]);
   const wS = TAU * (.85 + .35 * C.sp), tauD = .9 + .55 * C.amp;
@@ -292,15 +296,15 @@ def('liquid', (ctx, p, env) => {
   let G = null, Gt = NaN, seen = false, lastSt = null;
   const geom = t => {
     if (t === Gt && G) return G; Gt = t;
-    const lt = env.local(t), still = env.reduced || lt < 0, f = still && lt < 0 ? fFrom : levelAt(lt), yc = M.yAt(f);
+    const lt = env.local(t), gain = motion(lt), still = env.reduced || lt < 0 || gain === 0, yc = M.yAt(levelAt(lt));
     const pr = liveGet(id, 'pour'), pI = pr && pr.on ? pr.I : 0;
     const [ks, ke] = still || !waves ? [0, 0] : kickEnv(lt), turb = still ? 0 : turbAt(lt) + .7 * pI;
-    const slope = still || !waves ? 0 : amp * (ks + .004 * Math.sin(1.3 * lt) + .012 * turb * Math.sin(5.1 * lt * C.sp));
-    const A = still || !waves ? 0 : amp * (.45 + 2.4 * turb + 2.6 * ke) * Math.min(1.6, size);
+    const slope = still || !waves ? 0 : gain * amp * (ks + .004 * Math.sin(1.3 * lt) + .012 * turb * Math.sin(5.1 * lt * C.sp));
+    const A = still || !waves ? 0 : gain * amp * (.45 + 2.4 * turb + 2.6 * ke) * Math.min(1.6, size);
     const ph = lt * C.sp, px = pr && pr.on ? pr.x : 0, pw = Math.max(6, M.rowAt(yc)[2] - M.rowAt(yc)[1]) * .18;
-    const ripple = (u, x) => { let y = A * (1 - u * u) * (.62 * Math.sin(2.6 * Math.PI * u + 5.1 * ph) + .38 * Math.sin(5.4 * Math.PI * u - 7.7 * ph + 1.3)); if (pI) y += 2.4 * amp * pI * Math.exp(-sq((x - px) / pw)) * Math.sin((x - px) / pw * 2.2 - 17 * ph); return y };
+    const ripple = (u, x) => { let y = A * (1 - u * u) * (.62 * Math.sin(2.6 * Math.PI * u + 5.1 * ph) + .38 * Math.sin(5.4 * Math.PI * u - 7.7 * ph + 1.3)); if (!still && pI) y += 2.4 * gain * amp * pI * Math.exp(-sq((x - px) / pw)) * Math.sin((x - px) / pw * 2.2 - 17 * ph); return y };
     const S = surfacePoly(M, yc, slope, ripple, 28);
-    G = Object.assign(S, { lt, f, slope, A, turb, ke, pI, still, ripple, surfY: x => S.yc + slope * (x - S.xc) + ripple((x - S.xc) / S.hw, x) });
+    G = Object.assign(S, { lt, gain, slope, A, turb, ke, pI, still, ripple, surfY: x => S.yc + slope * (x - S.xc) + ripple((x - S.xc) / S.hw, x) });
     env.live(id, 'surf', { y: S.yc, xl: S.xL, xr: S.xR, xc: S.xc, hw: S.hw, slope, color: wine });
     return G;
   };
@@ -313,7 +317,8 @@ def('liquid', (ctx, p, env) => {
   const shimmer = p.shimmer !== false && !env.reduced;
   if (M.hl && shimmer) env.mod(M.hl.n, (o, st, t) => {
     const lt = env.local(t), n1 = noise(lt * 2.7 * C.sp, 11), n2 = noise(lt * 3.3 * C.sp, 23);
-    return [o, Object.assign({}, st, { alpha: (st.alpha ?? 1) * (.84 + .16 * n1), tx: (st.tx || 0) + .7 * amp * n2, ty: (st.ty || 0) + .5 * amp * n1 })];
+    const gain = lt < 0 ? 0 : motion(lt);
+    return [o, Object.assign({}, st, { alpha: (st.alpha ?? 1) * (1 + gain * (.16 * n1 - .16)), tx: (st.tx || 0) + gain * .7 * amp * n2, ty: (st.ty || 0) + gain * .5 * amp * n1 })];
   });
   // свой слой: пузырьки (обрезаны контуром вина), пена и блик на поверхности
   const g = el('g', {}, ctx.layer), cid = uid('c'), cp = el('clipPath', { id: cid }, g), cpath = el('path', {}, cp);
@@ -336,17 +341,18 @@ def('liquid', (ctx, p, env) => {
         show(b.e, on); if (!on) continue;
         const q = (b.ph + time * b.v / L) % 1, y = M.yBot - 5 - q * L, row = M.rowAt(y), xc = (row[1] + row[2]) / 2, hw = (row[2] - row[1]) / 2;
         const x = xc + b.u * hw * .8 + b.wa * Math.sin(time * b.wf + b.ph * 9), pop = q > .94 ? (q - .94) / .06 : 0;
-        setA(b.e, { cx: f1(x), cy: f1(y), r: (b.r * (.7 + .3 * q + .8 * pop)).toFixed(2), opacity: (sstep(clamp(q / .12)) * (1 - pop)).toFixed(2) });
+        setA(b.e, { cx: f1(x), cy: f1(y), r: (b.r * (.7 + .3 * q + .8 * pop)).toFixed(2), opacity: (gg.gain * sstep(clamp(q / .12)) * (1 - pop)).toFixed(2) });
       }
-      const fa = gg.still ? 0 : clamp(gg.turb * 1.4 + gg.pI * .8 + (df > .004 ? clamp(1 - (gg.lt - dur) / 1.4) * (gg.lt > dur ? .7 : 0) : 0));
+      const fa = gg.still ? 0 : gg.gain * clamp(gg.turb * 1.4 + gg.pI * .8 + (df > .004 ? clamp(1 - (gg.lt - dur) / 1.4) * (gg.lt > dur ? .7 : 0) : 0));
       for (const fo of foam) {
         show(fo.e, fa > .03); if (fa <= .03) continue;
         const x = lerp(gg.xL, gg.xR, fo.u + .02 * Math.sin(time * 1.7 + fo.d));
         setA(fo.e, { cx: f1(x), cy: f1(gg.surfY(x) + .4), r: (fo.r * (.6 + .4 * fa)).toFixed(2), opacity: (fa * (.55 + .45 * Math.sin(time * 3 + fo.d) ** 2)).toFixed(2) });
       }
       if (glint) {
+        show(glint, gg.gain > 0);
         const x = gg.xc - .36 * gg.hw + .05 * gg.hw * noise(time * 1.3 * C.sp, 5), n = noise(time * 2.6 * C.sp, 9);
-        setA(glint, { cx: f1(x), cy: f1(gg.surfY(x) + 1.2), rx: f1(gg.hw * (.13 + .03 * n)), ry: Math.max(.8, gg.hw * .03).toFixed(2), opacity: (.28 + .22 * (n + 1) / 2).toFixed(2), transform: `rotate(${(Math.atan(gg.slope) * 180 / Math.PI).toFixed(2)} ${f1(x)} ${f1(gg.surfY(x))})` });
+        setA(glint, { cx: f1(x), cy: f1(gg.surfY(x) + 1.2), rx: f1(gg.hw * (.13 + .03 * n)), ry: Math.max(.8, gg.hw * .03).toFixed(2), opacity: (gg.gain * (.28 + .22 * (n + 1) / 2)).toFixed(2), transform: `rotate(${(Math.atan(gg.slope) * 180 / Math.PI).toFixed(2)} ${f1(x)} ${f1(gg.surfY(x))})` });
       }
     },
   };
@@ -1186,5 +1192,53 @@ def('bars-grow bars_grow', (ctx, p, env) => {
   }
   const view = barsView(ctx.layer, { box: boxOf(env, p.box || [200, 200, 600, 300]), items: p.values || [], vmax: p.vmax, orient: p.orient || 'h', fmt: p.fmt, size: p.size, color: p.color, hl: p.hl, stagger: p.stagger, labW: p.label_w }, env);
   return { frame(lt) { view.update(env.reduced ? 1e4 : lt) } };
+});
+def('sway', (ctx, p, env) => {
+  const groups = Array.isArray(p.groups) ? p.groups : [], C = env.C;
+  const dur = Math.max(.1, +p.dur || 2.6), stagger = Math.max(0, +p.stagger || 0), angle = +p.angle || 0;
+  const mode = p.mode === 'breeze' ? 'breeze' : 'gust';
+  // One cached query per mount; matches is read in each modifier so live OS changes apply.
+  const reduceQuery = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  let targetCount = 0;
+  groups.forEach((group, gi) => {
+    if (!group || !Array.isArray(group.origin) || group.origin.length !== 2 || !Array.isArray(group.names)) return;
+    const [px, py] = group.origin.map(Number);
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+    group.names.forEach(name => {
+      const o = env.find(name);
+      if (!o) return;
+      const baseBox = objBox(o);
+      // Skip fully off-canvas objects; scene frames then do no work for them.
+      if (!baseBox || baseBox.x + baseBox.w < 0 || baseBox.y + baseBox.h < 0 || baseBox.x > 1600 || baseBox.y > 900) return;
+      const origin = [px, py], groupDelay = gi * stagger;
+      env.mod(o.n, (oo, st, t) => {
+        if (env.reduced || (reduceQuery && reduceQuery.matches)) return [oo, st];
+        const local = env.local(t) - groupDelay;
+        if (local <= 0 || local >= dur || angle === 0) return [oo, st];
+        const box = objBox(oo);
+        if (!box || box.x + box.w < 0 || box.y + box.h < 0 || box.x > 1600 || box.y > 900) return [oo, st];
+        const q = clamp(local / dur);
+        // Gust is one damped swing; breeze uses three smaller pulses with a finite envelope.
+        const a = mode === 'breeze'
+          ? angle * .38 * Math.sin(TAU * 3 * q) * Math.sin(Math.PI * q)
+          : angle * Math.sin(TAU * q) * (1 - q);
+        if (Math.abs(a) < 1e-5) return [oo, st];
+        // The core Surface rotates around its own centre. Compensating translation
+        // makes that rotation occur around the requested scene-space origin instead.
+        const vx = origin[0] - (oo.x + oo.w / 2), vy = origin[1] - (oo.y + oo.h / 2);
+        const r = a * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+        const tx = vx - (vx * c - vy * s), ty = vy - (vx * s + vy * c);
+        return [oo, Object.assign({}, st, {
+          drot: (st.drot || 0) + a,
+          tx: (st.tx || 0) + tx,
+          ty: (st.ty || 0) + ty,
+        })];
+      });
+      targetCount++;
+    });
+  });
+  if (!targetCount) return {};
+  return {};
 });
 })();

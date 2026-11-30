@@ -1,4 +1,5 @@
 {
+  "Добавьте палитру, мотив или язык движения для других вариантов.": "Choose another palette, motif or motion language to get more variants.",
  " — скопируйте решение текстом.": " — copy the decision as text.",
  ". Скопируйте выбор текстом ниже и вставьте в чат.": ". Copy the choice as text below and paste it into the chat.",
  "deckcraft · бриф": "deckcraft · brief",
@@ -72,6 +73,8 @@
  "Сохранено. Напишите в чат «готово» — я соберу {n} варианта и покажу их рядом.": "Saved. Type “done” in the chat — I will build {n} variants and show them side by side.",
  "Сохранить выбор": "Save choice",
  "Сохранить решение": "Save decision",
+ "Скачать JSON": "Download JSON",
+ "Решение сохранено в просмотре. JSON можно скачать отдельно.": "Decision saved in the preview. You can download the JSON separately.",
  "Сохраняю…": "Saving…",
  "Сравнение вариантов": "Variant comparison",
  "Узор переходов": "Transition pattern",

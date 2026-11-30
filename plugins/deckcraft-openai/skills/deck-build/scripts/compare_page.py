@@ -1,19 +1,21 @@
 """Страница сравнения вариантов презентации A/B/C: одни и те же моменты (GIF) столбцами, узор переходов, миниатюры,
-выбор «лучший целиком» или «собрать из частей»; решение сохраняется в db артефакта (doc compare/choice).
+выбор «лучший целиком» или «собрать из частей»; решение сохраняется в просмотре Codex или выгружается в JSON.
 
     python compare_page.py OUT_DIR VAR_DIR [VAR_DIR ...] --topic "..." --brief-url file:///path/to/brief/index.html
         [--lang ru|en] [--alt-topic "тема на втором языке"]
+    python compare_page.py --apply-choice COMPARE_DIR CHOICE.json FINAL.pptx
 
 Сравнение строится только из вариантов, собранных по сохранённому выбору опроса (/deck-brief): тема и ссылка на
 опрос показываются в шапке страницы.
 
 VAR_DIR — папка варианта со сборкой: report.json (variant, slides, lint/motion/xsd, gifs, pattern) и sheet.png
 (так пишет examples/demo_deck.py с --gifs; свой генератор презентации пишет то же). Выход: OUT_DIR/index.html и
-OUT_DIR/publish.json (карта файлов для Artifact(files=...), capabilities {"db": {}}).
+OUT_DIR/publish.json (карта файлов сравнения).
 """
 
 from __future__ import annotations
 
+from hashlib import sha256
 import json
 import shutil
 import sys
@@ -28,6 +30,33 @@ from morphkit.palette import CATALOG  # noqa: E402
 from morphkit.i18n import set_lang, tr  # noqa: E402
 
 MOMENTS = [("layers", "Вход в раздел"), ("attention", "Кульминация"), ("finale", "Финал")]
+
+
+def _copy_evidence(report, source, output, label, files):
+    def resolve_asset(name):
+        asset = (source / name).resolve()
+        if not asset.is_relative_to(source.resolve()) or not asset.is_file():
+            raise ValueError(f"Недоступный файл сравнения: {name}")
+        return asset
+
+    def copy(asset):
+        dest = f"{label}/{asset.name}"
+        (output / label).mkdir(parents=True, exist_ok=True)
+        shutil.copy(asset, output / dest)
+        files[dest] = str((output / dest).resolve())
+        return dest
+
+    times = [ms for ms, _ in report["frames"]]
+    if not times or times != sorted(set(times)) or times[0] != 0:
+        raise ValueError("Шкала кадров начинается с нуля и строго возрастает")
+    artifact = resolve_asset(report["artifact"])
+    digest = sha256(artifact.read_bytes()).hexdigest()
+    if digest != report["sha256"]:
+        raise ValueError("Сборка изменилась после подготовки кадров")
+    frames = [(ms, resolve_asset(name)) for ms, name in report["frames"]]
+    return {"scene": report["scene"], "title": report["title"], "method": report["method"],
+            "artifact": copy(artifact), "sha256": digest,
+            "frames": [[ms, copy(asset)] for ms, asset in frames]}
 
 
 def _title(choices, key, lang) -> str:
@@ -70,13 +99,30 @@ def build(out: Path, var_dirs: list[Path], topic: str = "", brief_url: str = "",
             (out / lab).mkdir(exist_ok=True)
             shutil.copy(d / "sheet.png", out / sheet)
             files[sheet] = str((out / sheet).resolve())
+        evidence = _copy_evidence(r["evidence"], d, out, lab, files) if r.get("evidence") else None
         common.append({"label": lab, "variant": v, "slides": r["slides"], "gifs": gifs, "sheet": sheet,
                        "pattern": r.get("pattern") or [],
                        "qa": {"lint": r["lint_errors"], "motion": r["motion_lint"], "xsd": r["xsd"]}})
-    pack = {"lang": lang}
+        if evidence:
+            common[-1]["evidence"] = evidence
+    shown = [v["evidence"] for v in common if v.get("evidence")]
+    if shown and (len(shown) != len(common) or any(
+            (e["scene"], [ms for ms, _ in e["frames"]]) !=
+            (shown[0]["scene"], [ms for ms, _ in shown[0]["frames"]]) for e in shown)):
+        raise ValueError("Для синхронного сравнения нужны одинаковые сцена и отметки времени")
+    scope = {
+        "topics": sorted((topic, alt_topic)),
+        "brief_url": brief_url,
+        "variants": common,
+        "assets": {name: sha256(Path(path).read_bytes()).hexdigest() for name, path in files.items()},
+    }
+    review_id = sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()[:24]
+    pack = {"lang": lang, "review_id": review_id}
     for lg in ("ru", "en"):
         pack[lg] = {"topic": topic if lg == lang or not alt_topic else alt_topic, "brief_url": brief_url, "lang": lg,
-                    "variants": [{**c, **_titles(c["variant"], lg)} for c in common],
+                    "variants": [{**c, **_titles(c["variant"], lg),
+                                  **({"transition_title": c["evidence"]["method"]} if c.get("evidence") else {})}
+                                 for c in common],
                     "moments": [(k, tr(t, lg)) for k, t in MOMENTS]}
     ui_en = json.loads((HERE.parents[1] / "pptx-morph" / "scripts" / "morphkit" / "data" / "ui_en.json").read_text(encoding="utf-8"))
     html = (HERE / "compare_page.html").read_text(encoding="utf-8").replace(
@@ -85,12 +131,50 @@ def build(out: Path, var_dirs: list[Path], topic: str = "", brief_url: str = "",
     (out / "index.html").write_text(html, encoding="utf-8")
     manifest = {"page": str((out / "index.html").resolve()), "files": files,
                 "size_mb": round(sum(Path(p).stat().st_size for p in files.values()) / 2**20, 1)}
+    if shown:
+        manifest["review"] = {"id": review_id, "variants": {v["label"]: v["evidence"] for v in common}}
     (out / "publish.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
     return manifest
 
 
+def apply_choice(comparison: Path, choice_file: Path, output: Path) -> str:
+    """Deliver the exact reviewed candidate. Mixed choices require a separate rebuild."""
+    manifest = json.loads((comparison / "publish.json").read_text(encoding="utf-8"))
+    choice = json.loads(choice_file.read_text(encoding="utf-8"))
+    if not isinstance(choice, dict):
+        raise ValueError("Ожидается JSON выбора сравнения")
+    review = manifest.get("review") or {}
+    if not review or choice.get("review_id") != review["id"]:
+        raise ValueError("Выбор относится к другой версии сравнения")
+    label = choice.get("best")
+    evidence = review["variants"].get(label) if isinstance(label, str) else None
+    axes = choice.get("from")
+    if not evidence or not isinstance(axes, dict) or axes.get("transition") != label or any(
+            value != label for value in axes.values()):
+        raise ValueError("Смешанный выбор требует новой сборки и предпросмотра")
+    if choice.get("scene") != evidence["scene"] or choice.get("artifact_sha256") != evidence["sha256"]:
+        raise ValueError("Сцена или файл изменились после выбора")
+    source = (comparison / evidence["artifact"]).resolve()
+    if not source.is_relative_to(comparison.resolve()) or source.suffix.lower() != ".pptx":
+        raise ValueError("Ожидается файл PPTX из папки сравнения")
+    data = source.read_bytes()
+    digest = sha256(data).hexdigest()
+    if digest != evidence["sha256"]:
+        raise ValueError("Файл варианта изменился после предпросмотра")
+    if output.suffix.lower() != ".pptx":
+        raise ValueError("У итогового файла должно быть расширение .pptx")
+    with output.open("xb") as stream:
+        stream.write(data)
+    return digest
+
+
 def main() -> None:
     args = [a for a in sys.argv[1:]]
+    if len(args) == 4 and args[0] == "--apply-choice":
+        comparison, choice, output = map(Path, args[1:])
+        digest = apply_choice(comparison, choice, output)
+        print(json.dumps({"output": str(output), "sha256": digest}, ensure_ascii=False))
+        return
     opts = {}
     for flag in ("--topic", "--brief-url", "--lang", "--alt-topic"):
         if flag in args:

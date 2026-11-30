@@ -1,11 +1,11 @@
-"""Страница-витрина брифа: рекомендация auto_brief + каталог с GIF, выбор сохраняется в db артефакта (doc brief/choice).
+"""Страница-витрина брифа: рекомендация auto_brief, каталог с GIF и скачиваемый JSON выбора.
 
     python brief_page.py ASSETS_DIR --brief brief.json
     python brief_page.py ASSETS_DIR --topic "Тема доклада" --sections "Данные|Модель|Результаты" [--audience ...] [--minutes 10]
 
 ASSETS_DIR — выход `python -m lab.previews ASSETS_DIR` (gif/, palette/, index.json); --assets-other DIR — те же
 превью на втором языке (`--lang en`), страница переключается кнопкой RU/EN. Пишет ASSETS_DIR/index.html,
-ASSETS_DIR/brief.json (если бриф собран из --topic) и ASSETS_DIR/publish.json — карта файлов для Artifact(files=...).
+ASSETS_DIR/brief.json (если бриф собран из --topic) и ASSETS_DIR/publish.json — карта файлов страницы.
 """
 
 from __future__ import annotations

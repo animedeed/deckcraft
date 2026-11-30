@@ -199,9 +199,10 @@ class Canvas:
             widths, fonts = [], []
             for r in runs:
                 face = th.font("mono" if r.mono else o.font)
-                f = font_obj(th.qa_font(face), o.b if r.bold is None else r.bold, max(1, round(size_px)))
+                content = r.text.upper() if o.caps else r.text
+                f = font_obj(th.qa_font(face), o.b if r.bold is None else r.bold, max(1, round(size_px)), content)
                 fonts.append(f)
-                widths.append(f.getlength(r.text.upper() if o.caps else r.text))
+                widths.append(f.getlength(content))
             lw = sum(widths)
             x = {"l": bx + ins, "c": bx + (bw - lw) / 2, "r": bx + bw - ins - lw}.get(o.al, bx + ins)
             for r, f, wdt in zip(runs, fonts, widths):
