@@ -1,3 +1,8 @@
+# 0.3.9 — Editable material realism
+
+- Add bilingual guidance for constructing lifelike slide objects with light, contact shadows and editable material layers.
+- Route realistic-object briefs and builds to the recipe, including separate HTML and PowerPoint render checks.
+
 # 0.3.8 — Material and route motion
 
 - Teach brief and build skills to plan material detail, depth and live motion for arbitrary themes.

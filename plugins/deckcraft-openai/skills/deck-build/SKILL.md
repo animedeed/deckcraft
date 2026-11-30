@@ -43,6 +43,8 @@ For both formats, export from the same story scene model and compare the matchin
 
 For a thematic chart or a dense field of observations, read [Thematic charts and data motion](../pptx-design/references/thematic-charts.md). Use the shared `morphkit.thematic` recipe or build a custom mark. Keep the same source values and mark IDs between states, deliver a numeric summary, and test the actual chart states in both files.
 
+When building lifelike editable objects, use the construction and format checks in [Material realism](../pptx-design/references/material-realism.md). Compare actual SVG and native PowerPoint renders for gradient boundaries, contact shadows and occlusion during motion.
+
 Only make multiple directions when the brief requests them. The survey's ordered axes produce a small set, normally A/B/C, through morphkit.combine.plan_variants(choice). These are complete deck directions, not hundreds of animation candidates. The form lab and combination planning are distinct stages.
 
 Give each candidate its own folder with the PPTX, report.json, sheet.png and motion previews from that candidate's actual slides. Include variant label, short design rationale, changes from the user's preferred first choices, section pattern and QA outcome. Keep comparable moments, source assets and timings aligned across candidates.

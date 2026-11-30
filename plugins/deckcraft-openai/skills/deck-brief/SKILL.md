@@ -9,6 +9,8 @@ Use this skill for a new deck or when the user wants to rethink its visual direc
 
 For thematic graphics, open [Thematic charts and data motion](../pptx-design/references/thematic-charts.md). Start with the subject, extract observable objects and actions, and connect two candidate motifs to the actual metric and smallest readable mark. A catalogue search can suggest a starting point. Use a custom vector mark when the subject needs one. Save the encoding, units, motif, narrative states and motion intent in the storyboard.
 
+For lifelike objects built from editable slide shapes, read [Material realism](../pptx-design/references/material-realism.md). In the storyboard name the main view, support, light source, surface materials and moving pieces. Check one close-up before extending the treatment to the deck.
+
 ## 1. Understand the material
 
 Read the supplied source fully. For PPTX, inspect slide text, speaker notes, artwork, layout, transitions and existing animation before proposing changes. For HTML, inspect its structure, controls, assets and behavior. For a long document, record its section headings and evidence before deciding what belongs in a presentation.

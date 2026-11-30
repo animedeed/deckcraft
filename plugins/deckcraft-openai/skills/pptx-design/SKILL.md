@@ -36,6 +36,8 @@ The main rule: **every slide is a composition, not a template with text plugged 
 
 Set the desired level of detail in the brief. Minimalism is a named choice when requested or when the material needs it, not a default. Preserve the source's meaningful visual information, and give a rich subject enough texture, objects, depth and contrast to feel like its own place. Prefer specific objects and small actions over ornamental cards or lines. Keep a quiet reading beat around dense evidence.
 
+For lifelike objects drawn as editable slide shapes, use [Material realism](references/material-realism.md). First verify the form, perspective and contact shadow on a single hero shot. Add the appropriate material response next, and assemble motion only when the object reads at rest.
+
 Storyboard the transition and the activity after arrival separately. A field can settle after a gust while its heading holds still, then a chart gives the viewer a quiet beat to read the data. For a wine result, let bubbles rise through the liquid while its surface ripples and settles. For an electrical network, send a pulse along real connections, energizing the relevant nodes and load. Keep values and labels legible, anchor motion to the depicted object, and stop or calm activity when the audience needs to read.
 
 For a new topic, translate these into its own concrete world. Identify the objects, materials, natural forces, machinery or social actions that actually belong to the subject. Try distinct visual metaphors against the same evidence, and keep the one that explains it best. Do not reuse wine, wheat or electricity motifs just because they are available examples.
